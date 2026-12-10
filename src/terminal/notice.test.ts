@@ -78,7 +78,7 @@ test('an event that is not a status report moves the starting point without tell
 	assert.deepEqual(status('t7', 'blocked'), null);
 });
 
-test('a toast names the terminal as its VS Code tab does, then says what the agent said', () => {
+test('a toast names a terminal by its name, else by its program, then says what the agent said', () => {
 	assert.equal(noticeMessage('review (build-box/t4)', 'blocked', 'Allow this command?'), 'review (build-box/t4) is blocked: Allow this command?');
 	assert.equal(noticeMessage('claude (t7)', 'done', 'All tests pass'), 'claude (t7) is done: All tests pass');
 	assert.equal(noticeMessage('watch (build-box/t5)', 'error', 'exit code 1'), 'watch (build-box/t5) reported an error: exit code 1');

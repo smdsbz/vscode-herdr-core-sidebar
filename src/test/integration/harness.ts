@@ -82,6 +82,19 @@ export class Agents {
 		return agents;
 	}
 
+	/**
+	 * A stand-in agent that nobody named, in the given folder: such a terminal is called after
+	 * that folder once it says nothing. Returns its address.
+	 */
+	async nameless(key: string, folder: string, report: Report): Promise<string> {
+		const known = new Set(Object.values(this.address));
+		this.say(key, report);
+		this.hcRun(['run', '--bg', '--cwd', folder, '--', SH, join(this.dir, 'fake-agent.sh'), this.controlOf(key)]);
+		let address: string | undefined;
+		await until(() => (address = this.terminals().find((t) => !t.name && t.state === 'live' && !known.has(t.address))?.address) !== undefined, 'the agent to be listed');
+		return address as string;
+	}
+
 	/** What an agent reports next. */
 	say(name: string, report: Report): void {
 		const file = this.controlOf(name);
@@ -109,13 +122,17 @@ export class Agents {
 
 	/** Notes each agent's address; true once every one is listed. */
 	private list(): boolean {
-		const listed = JSON.parse(this.hcRun(['ls'])) as Terminal[] | { terminals: Terminal[] };
-		for (const t of Array.isArray(listed) ? listed : listed.terminals) {
+		for (const t of this.terminals()) {
 			if (t.name) {
 				this.address[t.name] = t.address;
 			}
 		}
 		return this.names.every((name) => name in this.address);
+	}
+
+	private terminals(): Terminal[] {
+		const listed = JSON.parse(this.hcRun(['ls'])) as Terminal[] | { terminals: Terminal[] };
+		return Array.isArray(listed) ? listed : listed.terminals;
 	}
 
 	/** Leaves no core and no state of this session behind. */

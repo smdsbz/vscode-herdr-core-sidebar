@@ -96,7 +96,7 @@ export function baseName(p: string): string {
 	return cut < 0 ? trimmed : trimmed.slice(cut + 1);
 }
 
-/** What a terminal is called in VS Code: its name, else the app it reports as or runs, else its address. */
+/** What a notification calls a terminal: its name, else the app it reports as or runs, else its address. */
 export function terminalLabel(t: Terminal | undefined, address: string): string {
 	return t?.name || (t ? agentOf(t) : '') || address;
 }

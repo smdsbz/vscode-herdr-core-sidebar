@@ -95,6 +95,12 @@ A herdr-app tab is listed when one of its terminals is in the workspace, or when
 ## Working with the terminal
 
 - **One VS Code terminal per hc terminal.** Clicking the same box again focuses the tab that is already open.
+- **Named as the list names it.** A tab is called what the list calls the terminal, then its address in brackets, and is renamed when that changes. So **Switch Active Terminal** (the quick pick that starts with `term`) lists the open terminals under the names you know from the sidebar.
+
+    <img src="images/tab-names.png" alt="The sidebar list with three open terminals, the terminal panel with their three tabs, and the quick pick listing them under the same names" width="960">
+
+    In the picture: **1** the list calls the terminal `Running tests`; **2** its tab adds the address, `Running tests (t2)`; **3** the quick pick lists every open terminal under the name of its tab. A name typed into a tab by hand lasts until the list's name changes.
+
 - **The program keeps running.** Closing the VS Code tab only detaches you. What runs in the terminal stays alive in hc.
 - **The last viewer to act sets the size.** This is hc's rule for every viewer: when you type in or resize the VS Code terminal, the terminal takes that size everywhere.
 - **Lost terminals.** If hc brings a terminal back after a loss (`hc keep`), the tab reconnects once its replacement shell is ready.
@@ -109,7 +115,7 @@ A terminal that is open in VS Code tells you when its agent needs you. When the 
 | `error` | A warning | `fix-login (build-box/t5) reported an error: tests failed` |
 | `done` | An information | `fix-login (build-box/t5) is done: All tests pass` |
 
-It names the terminal as its tab does (the name given in hc, else the program, then its address). After the colon comes what the agent reported to hc; when it said nothing, the notification ends at the status.
+It names the terminal by the name given in hc, else by the program it runs, then its address. After the colon comes what the agent reported to hc; when it said nothing, the notification ends at the status.
 
 - **Only terminals open in VS Code, and only a change.** Terminals that are just listed tell nothing. Nor does a status that stays the same, or one the terminal already had when you opened it. An agent that goes back to work and gets blocked again is news again.
 - **Dismiss** closes the notification, as its × does. **Go to terminal** brings the terminal's tab to the front, or opens the terminal again if that tab was closed. If the terminal is gone from hc by then, a notification says so instead.

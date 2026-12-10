@@ -31,3 +31,8 @@ export function folderName(path: string, home: string): string {
 	const cut = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'));
 	return cut < 0 ? trimmed : trimmed.slice(cut + 1);
 }
+
+/** The home folder, as the process the extension runs in sees it. */
+export function homeFolder(): string {
+	return process.env.USERPROFILE || process.env.HOME || '';
+}

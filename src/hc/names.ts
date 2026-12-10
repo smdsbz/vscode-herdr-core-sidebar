@@ -1,5 +1,5 @@
 import { folderName } from './paths';
-import { WHERE_LABEL, currentFolder, type JsonRecord, type Terminal } from './types';
+import { WHERE_LABEL, agentOf, currentFolder, type JsonRecord, type Terminal } from './types';
 
 /** "space / tab", as the `where` label herdr-app writes on a terminal reads. */
 export function whereParts(terminals: readonly Terminal[]): string[] {
@@ -19,6 +19,23 @@ export function spaceName(space: JsonRecord, terminals: readonly Terminal[], hom
 /** What a tab is called: its name, else its number. */
 export function tabName(tab: JsonRecord, terminals: readonly Terminal[], index: number): string {
 	return text(tab.name) || whereParts(terminals)[1] || String(index + 1);
+}
+
+/**
+ * What a terminal is called in the list, and so on its VS Code tab: its name, else what its
+ * agent reports doing, else the folder it is in, else the app it reports as or runs, else its
+ * address. A finished one is called by its name, else its app, else its address.
+ */
+export function terminalName(t: Terminal | undefined, address: string, home: string): string {
+	if (!t) {
+		return address;
+	}
+	const name = text(t.name);
+	if (t.state !== 'live') {
+		return name || agentOf(t) || address;
+	}
+	const folder = currentFolder(t);
+	return name || text(t.status?.msg) || (folder ? folderName(folder, home) : '') || agentOf(t) || address;
 }
 
 function text(value: unknown): string {

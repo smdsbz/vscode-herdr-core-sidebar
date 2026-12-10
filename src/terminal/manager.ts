@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import type { Display } from '../hc/connection';
-import { terminalLabel } from '../hc/types';
+import { terminalName } from '../hc/names';
+import { homeFolder } from '../hc/paths';
 import type { HcWatcher } from '../hc/watch';
 import { HcTerminalPty } from './pty';
 
@@ -36,6 +37,7 @@ export class TerminalManager implements vscode.Disposable {
 					}
 				}
 			}),
+			watcher.onDidChange(() => this.updateNames()),
 		];
 	}
 
@@ -45,10 +47,9 @@ export class TerminalManager implements vscode.Disposable {
 			existing.terminal.show();
 			return;
 		}
-		const record = this.watcher.store.get(address);
-		const pty = new HcTerminalPty(this.watcher, address, Math.max(0, vscode.workspace.getConfiguration('herdr-core-sidebar').get<number>('historyLines', 1000)), this.display);
-		const label = terminalLabel(record, address);
-		const terminal = vscode.window.createTerminal({ name: `${label} (${address})`, pty });
+		const name = this.nameOf(address);
+		const pty = new HcTerminalPty(this.watcher, address, Math.max(0, vscode.workspace.getConfiguration('herdr-core-sidebar').get<number>('historyLines', 1000)), this.display, name);
+		const terminal = vscode.window.createTerminal({ name, pty });
 		this.sessions.set(address, { terminal, pty });
 		this.attachEmitter.fire(address);
 		terminal.show();
@@ -71,6 +72,21 @@ export class TerminalManager implements vscode.Disposable {
 		for (const session of this.sessions.values()) {
 			session.pty.updateDisplay();
 		}
+	}
+
+	/** The list changed: every open tab takes the name the list gives its terminal. */
+	private updateNames(): void {
+		for (const [address, session] of this.sessions) {
+			// A terminal gone from the core's list keeps the last name its tab had.
+			if (this.watcher.store.get(address)) {
+				session.pty.rename(this.nameOf(address));
+			}
+		}
+	}
+
+	/** A tab is called as the list calls its terminal, then its address. */
+	private nameOf(address: string): string {
+		return `${terminalName(this.watcher.store.get(address), address, homeFolder())} (${address})`;
 	}
 
 	dispose(): void {

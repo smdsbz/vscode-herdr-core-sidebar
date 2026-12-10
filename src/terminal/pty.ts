@@ -23,8 +23,10 @@ interface Attempt {
  */
 export class HcTerminalPty implements vscode.Pseudoterminal, Reattacheable {
 	private readonly writeEmitter = new vscode.EventEmitter<string>();
+	private readonly nameEmitter = new vscode.EventEmitter<string>();
 	private readonly closeEmitter = new vscode.EventEmitter<number>();
 	readonly onDidWrite = this.writeEmitter.event;
+	readonly onDidChangeName = this.nameEmitter.event;
 	readonly onDidClose = this.closeEmitter.event;
 
 	private readonly decoder = new TextDecoder('utf-8');
@@ -40,13 +42,19 @@ export class HcTerminalPty implements vscode.Pseudoterminal, Reattacheable {
 	/** Another viewer changed the grid since this one last painted it. */
 	private repair = false;
 	private waitingForShell = false;
+	/** The name the tab has: the one it was created with, else the last one given while open. */
+	private name: string;
+	/** A name came before VS Code opened the terminal, which is when it starts listening. */
+	private unsaid = false;
 
 	constructor(
 		private readonly watcher: HcWatcher,
 		readonly address: string,
 		private readonly history: number,
 		private readonly display: () => Display,
+		name: string,
 	) {
+		this.name = name;
 		this.events = watcher.onTerminalEvent((event) => this.onTerminalEvent(event));
 		watcher.register(this);
 	}
@@ -56,6 +64,10 @@ export class HcTerminalPty implements vscode.Pseudoterminal, Reattacheable {
 			this.setSize(initialDimensions.columns, initialDimensions.rows);
 		}
 		this.opened = true;
+		if (this.unsaid) {
+			this.unsaid = false;
+			this.nameEmitter.fire(this.name);
+		}
 		void this.attachLoop();
 	}
 
@@ -116,6 +128,19 @@ export class HcTerminalPty implements vscode.Pseudoterminal, Reattacheable {
 	/** The colors this terminal shows changed. */
 	updateDisplay(): void {
 		this.attempt?.stream?.facts(this.display());
+	}
+
+	/** Gives the tab a new name; one VS Code cannot hear yet is given when it opens the terminal. */
+	rename(name: string): void {
+		if (this.closed || name === this.name) {
+			return;
+		}
+		this.name = name;
+		if (this.opened) {
+			this.nameEmitter.fire(name);
+		} else {
+			this.unsaid = true;
+		}
 	}
 
 	private setSize(cols: number, rows: number): boolean {

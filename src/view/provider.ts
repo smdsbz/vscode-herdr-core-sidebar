@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { basename } from 'node:path';
 import { parseHexColor } from '../hc/color';
-import { caseModeFor } from '../hc/paths';
+import { caseModeFor, homeFolder } from '../hc/paths';
 import type { LayoutEditor } from '../hc/editor';
 import type { TerminalManager } from '../terminal/manager';
 import type { HcWatcher } from '../hc/watch';
@@ -92,7 +92,7 @@ export class TerminalsView implements vscode.WebviewViewProvider {
 				folders,
 				caseMode: caseModeFor(process.platform),
 				open: this.terminals.openAddresses(),
-				home: process.env.USERPROFILE || process.env.HOME || '',
+				home: homeFolder(),
 			}),
 		};
 		this.last = stateView;
