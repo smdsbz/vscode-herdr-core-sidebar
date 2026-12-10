@@ -1,0 +1,23 @@
+export type PathCase = 'sensitive' | 'insensitive';
+
+export function caseModeFor(platform: NodeJS.Platform): PathCase {
+	return platform === 'win32' || platform === 'darwin' ? 'insensitive' : 'sensitive';
+}
+
+/** One separator, no trailing slash (a root keeps its only one), optionally one case. */
+export function normalizePath(p: string, caseMode: PathCase): string {
+	let flat = p.replace(/\\/g, '/');
+	if (flat.length > 1) {
+		flat = flat.replace(/\/+$/, '');
+	}
+	return caseMode === 'insensitive' ? flat.toLowerCase() : flat;
+}
+
+/** Whether `path` is one of `folders` or lies inside one. */
+export function isInside(folders: readonly string[], path: string, caseMode: PathCase): boolean {
+	const target = normalizePath(path, caseMode);
+	return folders.some((folder) => {
+		const base = normalizePath(folder, caseMode);
+		return base !== '' && (target === base || target.startsWith(base.endsWith('/') ? base : `${base}/`));
+	});
+}

@@ -1,0 +1,241 @@
+html {
+	box-sizing: border-box;
+	font-size: 13px;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: inherit;
+}
+
+body {
+	margin: 0;
+	padding: 4px 12px 16px 16px;
+	color: var(--vscode-foreground);
+	font-family: var(--vscode-font-family);
+	font-weight: var(--vscode-font-weight);
+	background-color: transparent;
+}
+
+.summary {
+	padding: 0 0 10px;
+	font-size: 11px;
+	line-height: 16px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.summary .error {
+	color: var(--vscode-errorForeground);
+	overflow-wrap: anywhere;
+}
+
+.notice {
+	padding: 4px 0;
+	font-size: 12px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.dot {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+}
+
+.dot.none {
+	background: transparent;
+	box-shadow: inset 0 0 0 1px var(--vscode-descriptionForeground);
+}
+
+.dot.working {
+	background: var(--vscode-terminal-ansiYellow, #cdcd00);
+}
+
+.dot.blocked,
+.dot.error {
+	background: var(--vscode-terminal-ansiRed, #f14c4c);
+}
+
+.dot.done {
+	background: var(--vscode-terminal-ansiGreen, #23d18b);
+}
+
+.dot.idle,
+.dot.other {
+	background: var(--vscode-foreground);
+}
+
+.group {
+	margin: 0 0 14px;
+}
+
+.group-head {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 20px;
+	font-size: 12px;
+	line-height: 16px;
+}
+
+.group-head .title,
+.row .title {
+	flex: 0 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.group-head .badge,
+.row .badge {
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 60%;
+	margin-left: auto;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 10px;
+	line-height: 14px;
+	padding: 0 5px;
+	border-radius: 7px;
+	background: var(--vscode-badge-background);
+	color: var(--vscode-badge-foreground);
+}
+
+.group-head .settled {
+	flex: none;
+	font-size: 10px;
+	color: var(--vscode-descriptionForeground);
+}
+
+.thumb {
+	position: relative;
+	aspect-ratio: 16 / 10;
+}
+
+.pane {
+	position: absolute;
+	container-type: size;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	padding: 4px 6px;
+	overflow: hidden;
+	border: 2px solid transparent;
+	border-radius: 4px;
+	background: var(--vscode-editorWidget-background);
+	box-shadow: inset 0 0 0 1px var(--vscode-panel-border);
+	color: var(--vscode-foreground);
+	font-family: inherit;
+	font-size: 12px;
+	text-align: left;
+	appearance: none;
+}
+
+button.pane {
+	cursor: pointer;
+}
+
+button.pane:hover,
+button.pane:focus-visible {
+	background: var(--vscode-list-hoverBackground);
+	box-shadow: inset 0 0 0 1px var(--vscode-focusBorder);
+}
+
+.pane.open {
+	box-shadow: inset 0 0 0 1px var(--vscode-textLink-foreground);
+}
+
+.pane:focus-visible,
+.row:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
+}
+
+.pane .head {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+}
+
+.pane .label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	line-height: 16px;
+}
+
+.pane .sub {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 11px;
+	line-height: 14px;
+	color: var(--vscode-descriptionForeground);
+}
+
+@container (width < 96px) {
+	.pane .sub {
+		display: none;
+	}
+}
+
+@container (width < 62px) {
+	.pane .label {
+		display: none;
+	}
+}
+
+@container (height < 40px) {
+	.pane .sub {
+		display: none;
+	}
+}
+
+.rows {
+	display: flex;
+	flex-direction: column;
+}
+
+.tab .rows {
+	margin: 4px 0 0 2px;
+	padding-left: 6px;
+	border-left: 1px solid var(--vscode-panel-border);
+}
+
+/* A loose terminal's line starts where a tab heading starts: same left edge for dot and title. */
+.group.list > .rows {
+	margin-left: -6px;
+}
+
+.row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	padding: 3px 6px;
+	border: none;
+	border-radius: 3px;
+	background: transparent;
+	color: inherit;
+	font-family: inherit;
+	font-size: 12px;
+	line-height: 16px;
+	text-align: left;
+	appearance: none;
+	cursor: pointer;
+}
+
+.row:hover,
+.row:focus-visible {
+	background: var(--vscode-list-hoverBackground);
+}
+
+.row.open .title,
+.pane.open .label {
+	color: var(--vscode-textLink-foreground);
+}

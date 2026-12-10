@@ -1,0 +1,314 @@
+import * as vscode from 'vscode';
+import { HcConnection, type Display, type HcStream, type StreamCallbacks } from './connection';
+import { resolveHc } from './executable';
+import { isRecord, LAYOUT_DOC, type Terminal } from './types';
+import { TerminalStore, type EventParams } from './store';
+
+export type WatchState =
+	| { readonly kind: 'connecting' }
+	| { readonly kind: 'ready'; readonly version: string; readonly coreName: string; readonly executable: string }
+	| { readonly kind: 'error'; readonly message: string };
+
+export interface MachineView {
+	name: string;
+	state: string;
+}
+
+export interface AttachParams {
+	terminal: string;
+	cols: number;
+	rows: number;
+	history: number;
+	display: Display;
+}
+
+/** Something holding an attach stream that must be reopened when the core comes back. */
+export interface Reattacheable {
+	reconnect(): void;
+}
+
+const DOC_SETTLE_MS = 50;
+const MAX_RETRY_MS = 15_000;
+
+/**
+ * One `hc connect` session, kept alive: the terminal table, each machine's
+ * `herdr-app` layout document, and attach streams for terminals shown here.
+ */
+export class HcWatcher {
+	readonly store = new TerminalStore();
+	/** The `herdr-app` document of each machine: '' for this one, else the machine's name. */
+	readonly layoutDocs = new Map<string, unknown>();
+	/** Added machines, in the core's order. */
+	machineOrder: string[] = [];
+	private connected = new Set<string>();
+
+	private readonly changeEmitter = new vscode.EventEmitter<void>();
+	private readonly stateEmitter = new vscode.EventEmitter<WatchState>();
+	private readonly eventEmitter = new vscode.EventEmitter<EventParams>();
+	private readonly sessions = new Set<Reattacheable>();
+
+	readonly onDidChange = this.changeEmitter.event;
+	readonly onDidChangeState = this.stateEmitter.event;
+	readonly onTerminalEvent = this.eventEmitter.event;
+
+	private connection: HcConnection | null = null;
+	private events: { stream: HcStream | null; line: Buffer; owed: number } | null = null;
+	private pendingDocs = new Set<string>();
+	private docTimer: NodeJS.Timeout | undefined;
+	private current: WatchState = { kind: 'connecting' };
+	private started = false;
+	private disposed = false;
+	private wake: (() => void) | null = null;
+	private reconnectNow = false;
+
+	constructor(private readonly log: (message: string) => void) {}
+
+	get state(): WatchState {
+		return this.current;
+	}
+
+	start(): void {
+		if (this.started) {
+			return;
+		}
+		this.started = true;
+		void this.run();
+	}
+
+	/** Drops the session and connects again: a new core, a new `hc`, or just a clean read. */
+	refresh(): void {
+		this.log('refreshing');
+		this.reconnectNow = true;
+		this.wake?.();
+		this.connection?.dispose();
+	}
+
+	dispose(): void {
+		this.disposed = true;
+		this.wake?.();
+		if (this.docTimer) {
+			clearTimeout(this.docTimer);
+		}
+		this.connection?.dispose();
+		this.changeEmitter.dispose();
+		this.stateEmitter.dispose();
+		this.eventEmitter.dispose();
+	}
+
+	/** Opens an attach stream on the live connection; rejects while there is none. */
+	async attach(params: AttachParams, callbacks: StreamCallbacks): Promise<HcStream> {
+		const conn = this.connection;
+		if (!conn || this.current.kind !== 'ready') {
+			throw new Error('not connected to herdr-core');
+		}
+		const { stream } = await conn.openStream<{ channel: number }>('terminal.attach', params, callbacks);
+		return stream;
+	}
+
+	register(session: Reattacheable): void {
+		this.sessions.add(session);
+	}
+
+	unregister(session: Reattacheable): void {
+		this.sessions.delete(session);
+	}
+
+	changed(): void {
+		this.changeEmitter.fire();
+	}
+
+	private async run(): Promise<void> {
+		let attempt = 0;
+		while (!this.disposed) {
+			let connected = false;
+			try {
+				connected = await this.connectOnce();
+			} catch (error) {
+				if (!this.disposed) {
+					const message = error instanceof Error ? error.message : String(error);
+					this.log(`connection failed: ${message}`);
+					this.setState({ kind: 'error', message });
+				}
+			}
+			if (this.disposed) {
+				return;
+			}
+			attempt = connected ? 0 : attempt + 1;
+			const now = this.reconnectNow;
+			this.reconnectNow = false;
+			await this.pause(now ? 0 : Math.min(1000 * 2 ** Math.min(attempt, 4), MAX_RETRY_MS));
+		}
+	}
+
+	/** Resolves true once a ready connection has later been lost. */
+	private async connectOnce(): Promise<boolean> {
+		this.setState({ kind: 'connecting' });
+		const executable = await resolveHc(vscode.workspace.getConfiguration('herdr-core-sidebar').get<string>('executable'));
+		const conn = await HcConnection.open(executable);
+		if (this.disposed) {
+			conn.dispose();
+			return false;
+		}
+		this.connection = conn;
+		try {
+			await this.subscribe(conn);
+			this.layoutDocs.clear();
+			const machines = await conn.call<{ machines: MachineView[] }>('machine.list', {});
+			this.machineOrder = (machines.machines ?? []).map((m) => m.name);
+			this.connected = new Set((machines.machines ?? []).filter((m) => m.state === 'connected').map((m) => m.name));
+			await this.fetchDocs(['', ...this.connected]);
+			if (this.connection !== conn) {
+				return false;
+			}
+			this.setState({ kind: 'ready', version: conn.hello.version, coreName: conn.hello.core.name, executable });
+			this.log(`connected: hc ${conn.hello.version}, core "${conn.hello.core.name}", ${executable}`);
+			for (const session of this.sessions) {
+				session.reconnect();
+			}
+			this.changeEmitter.fire();
+			await conn.closed;
+			return true;
+		} finally {
+			if (this.connection === conn) {
+				this.connection = null;
+				this.events = null;
+			}
+		}
+	}
+
+	private async subscribe(conn: HcConnection): Promise<void> {
+		const entry = { stream: null as HcStream | null, line: Buffer.alloc(0), owed: 0 };
+		this.events = entry;
+		const { result, stream } = await conn.openStream<{ seq: number; terminals?: Terminal[]; channel: number }>('events.subscribe', {}, {
+			data: (chunk) => this.onEventBytes(entry, chunk),
+			close: () => this.onEventsGone(entry),
+			drop: () => this.onEventsGone(entry),
+		});
+		entry.stream = stream;
+		this.store.replace(result.terminals ?? []);
+		this.flushCredit(entry);
+	}
+
+	/** Without its event stream a live connection would go stale, so it starts over. */
+	private onEventsGone(entry: object): void {
+		if (this.events === entry) {
+			this.events = null;
+			this.connection?.dispose();
+		}
+	}
+
+	private onEventBytes(entry: { stream: HcStream | null; line: Buffer; owed: number }, chunk: Buffer): void {
+		entry.owed += chunk.length;
+		entry.line = Buffer.concat([entry.line, chunk]);
+		for (;;) {
+			const at = entry.line.indexOf(0x0a);
+			if (at < 0) {
+				break;
+			}
+			const line = entry.line.subarray(0, at).toString('utf8');
+			entry.line = entry.line.subarray(at + 1);
+			if (!line.trim()) {
+				continue;
+			}
+			try {
+				this.onNotification(JSON.parse(line) as Record<string, unknown>);
+			} catch {
+				this.log('dropped a notification that was not JSON');
+			}
+		}
+		this.flushCredit(entry);
+	}
+
+	private flushCredit(entry: { stream: HcStream | null; owed: number }): void {
+		if (entry.stream && entry.owed > 0) {
+			entry.stream.credit(entry.owed);
+			entry.owed = 0;
+		}
+	}
+
+	private onNotification(message: Record<string, unknown>): void {
+		const params = message.params;
+		if (message.method === 'missed') {
+			// We fell behind: take the fresh table, and reread layouts changed meanwhile.
+			this.store.replace(isRecord(params) && Array.isArray(params.terminals) ? (params.terminals as Terminal[]) : []);
+			void this.fetchDocs(['', ...this.connected]);
+			this.changeEmitter.fire();
+			return;
+		}
+		if (message.method !== 'event' || !isRecord(params)) {
+			return;
+		}
+		if (params.type === 'doc') {
+			if (isRecord(params.data) && params.data.name === LAYOUT_DOC) {
+				this.scheduleDoc(typeof params.machine === 'string' ? params.machine : '');
+			}
+			return;
+		}
+		const event: EventParams = {
+			seq: typeof params.seq === 'number' ? params.seq : undefined,
+			type: String(params.type),
+			terminal: typeof params.terminal === 'string' ? params.terminal : undefined,
+			machine: typeof params.machine === 'string' ? params.machine : null,
+			data: params.data,
+		};
+		this.store.apply(event);
+		this.eventEmitter.fire(event);
+		this.changeEmitter.fire();
+	}
+
+	/** A document changed: reread it shortly, so a burst of changes is one read. */
+	private scheduleDoc(machine: string): void {
+		this.pendingDocs.add(machine);
+		if (this.docTimer) {
+			return;
+		}
+		this.docTimer = setTimeout(() => {
+			this.docTimer = undefined;
+			const due = [...this.pendingDocs];
+			this.pendingDocs.clear();
+			void this.fetchDocs(due);
+		}, DOC_SETTLE_MS);
+	}
+
+	private async fetchDocs(machines: readonly string[]): Promise<void> {
+		const conn = this.connection;
+		if (!conn) {
+			return;
+		}
+		await Promise.all(
+			machines.map(async (machine) => {
+				try {
+					const doc = await conn.call<{ value: unknown; version: number }>('doc.get', { name: LAYOUT_DOC, ...(machine ? { on: machine } : {}) });
+					if (this.connection === conn) {
+						this.layoutDocs.set(machine, doc.value ?? null);
+					}
+				} catch (error) {
+					// A machine that is not connected keeps its last known layout.
+					this.log(`could not read the ${LAYOUT_DOC} document${machine ? ` of ${machine}` : ''}: ${error instanceof Error ? error.message : String(error)}`);
+				}
+			}),
+		);
+		this.changeEmitter.fire();
+	}
+
+	private setState(state: WatchState): void {
+		const before = JSON.stringify(this.current);
+		this.current = state;
+		if (JSON.stringify(state) !== before) {
+			this.stateEmitter.fire(state);
+		}
+		this.changeEmitter.fire();
+	}
+
+	private pause(ms: number): Promise<void> {
+		return new Promise((resolve) => {
+			const timer = setTimeout(() => done(), ms);
+			const done = (): void => {
+				clearTimeout(timer);
+				this.wake = null;
+				resolve();
+			};
+			this.wake = done;
+		});
+	}
+}

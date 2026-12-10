@@ -1,0 +1,148 @@
+export type Dot = 'none' | 'working' | 'blocked' | 'error' | 'done' | 'idle' | 'other';
+
+export interface Status {
+	state: string;
+	app?: string;
+	msg?: string;
+	title?: string;
+	kind?: string | null;
+	progress?: number | null;
+	[key: string]: unknown;
+}
+
+export interface Foreground {
+	pid: number;
+	name: string;
+	argv: string[];
+	cwd: string;
+}
+
+/** A core terminal record, as `terminal.get` and event snapshots carry it. */
+export interface Terminal {
+	address: string;
+	labels: Record<string, string>;
+	argv: string[];
+	/** Where the terminal was started. */
+	cwd: string;
+	state: 'live' | 'finished';
+	created_ms: number;
+	screen: string;
+	cols: number;
+	rows: number;
+	name?: string | null;
+	title?: string;
+	status?: Status | null;
+	status_ms?: number | null;
+	turn?: number;
+	reported?: boolean;
+	records?: Record<string, Status>;
+	/** What runs in it now; null once it has finished. */
+	foreground?: Foreground | null;
+	/** The terminal that started it. */
+	parent?: string | null;
+	keep?: boolean;
+	pid?: number | null;
+	reason?: string | null;
+	exit_code?: number | null;
+	signal?: number | null;
+	finished_ms?: number | null;
+}
+
+/** Labels herdr-app puts on the terminals it starts. */
+export const SPACE_LABEL = 'herdr.space';
+export const TAB_LABEL = 'herdr.tab';
+export const WHERE_LABEL = 'where';
+/** The core document herdr-app keeps each machine's spaces, tabs and splits in. */
+export const LAYOUT_DOC = 'herdr-app';
+
+export type JsonRecord = { [key: string]: unknown };
+
+export function isRecord(value: unknown): value is JsonRecord {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** `machine/t7` → `machine`; `t7` → null (this machine). */
+export function machineOf(address: string): string | null {
+	const at = address.indexOf('/');
+	return at < 0 ? null : address.slice(0, at);
+}
+
+/** The folder the terminal is in now, falling back to where it started. */
+export function currentFolder(t: Terminal): string {
+	return t.foreground?.cwd || t.cwd;
+}
+
+/** The app it reports as, else its program's name. */
+export function agentOf(t: Terminal): string {
+	const reported = t.status?.app;
+	if (reported) {
+		return reported;
+	}
+	return baseName(t.argv?.[0] ?? '');
+}
+
+export function baseName(p: string): string {
+	const trimmed = p.replace(/[\\/]+$/, '');
+	const cut = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'));
+	return cut < 0 ? trimmed : trimmed.slice(cut + 1);
+}
+
+/** `hc`'s status word for a terminal: its own, else live or how it ended. */
+export function statusWord(t: Terminal): string {
+	if (t.state !== 'live') {
+		if (typeof t.exit_code === 'number') {
+			return `exit ${t.exit_code}`;
+		}
+		if (typeof t.signal === 'number') {
+			return `signal ${t.signal}`;
+		}
+		return 'ended';
+	}
+	return t.status?.state ?? 'running';
+}
+
+export function statusDot(t: Terminal | undefined): Dot {
+	if (!t || t.state !== 'live') {
+		return 'none';
+	}
+	switch (t.status?.state) {
+		case 'working':
+			return 'working';
+		case 'blocked':
+			return 'blocked';
+		case 'error':
+			return 'error';
+		case 'done':
+			return 'done';
+		case 'idle':
+			return 'idle';
+		case undefined:
+			return 'none';
+		default:
+			return 'other';
+	}
+}
+
+/** The most urgent of several states, as herdr-app ranks a tab: blocked > error > done > working > idle. */
+export function urgentDot(dots: Iterable<Dot>): Dot {
+	let best: Dot = 'none';
+	let rank = 0;
+	for (const dot of dots) {
+		const r = URGENCY[dot];
+		if (r > rank) {
+			best = dot;
+			rank = r;
+		}
+	}
+	return best;
+}
+
+const URGENCY: Record<Dot, number> = {
+	blocked: 5,
+	error: 4,
+	done: 3,
+	working: 2,
+	idle: 1,
+	other: 1,
+	none: 0,
+};

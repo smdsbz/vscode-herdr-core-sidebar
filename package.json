@@ -1,0 +1,103 @@
+{
+	"name": "herdr-core-sidebar",
+	"displayName": "Herdr Core",
+	"description": "Pick a herdr-core terminal in the sidebar and enter it as a VS Code terminal.",
+	"version": "0.0.1",
+	"publisher": "unpublished",
+	"engines": {
+		"vscode": "^1.146.0"
+	},
+	"categories": [
+		"Other"
+	],
+	"keywords": [
+		"herdr",
+		"herdr-core",
+		"hc",
+		"terminal"
+	],
+	"extensionKind": [
+		"workspace"
+	],
+	"capabilities": {
+		"untrustedWorkspaces": {
+			"supported": false
+		},
+		"virtualWorkspaces": false
+	},
+	"main": "./dist/extension.js",
+	"scripts": {
+		"vscode:prepublish": "node esbuild.mjs --production",
+		"compile": "node esbuild.mjs",
+		"watch": "node esbuild.mjs --watch",
+		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.webview.json",
+		"test": "tsc -p tsconfig.json && node --test \"out/**/*.test.js\""
+	},
+	"devDependencies": {
+		"@types/node": "22.20.7",
+		"@types/vscode": "1.146.0",
+		"esbuild": "0.28.2",
+		"typescript": "5.9.3"
+	},
+	"contributes": {
+		"viewsContainers": {
+			"secondarySidebar": [
+				{
+					"id": "herdr-core-sidebar",
+					"title": "Herdr Core",
+					"icon": "media/panel.svg"
+				}
+			]
+		},
+		"views": {
+			"herdr-core-sidebar": [
+				{
+					"type": "webview",
+					"id": "herdr-core-sidebar.terminals",
+					"name": "Terminals",
+					"visibility": "visible"
+				}
+			]
+		},
+		"commands": [
+			{
+				"command": "herdr-core-sidebar.refresh",
+				"title": "Refresh",
+				"icon": "$(refresh)"
+			}
+		],
+		"menus": {
+			"view/title": [
+				{
+					"command": "herdr-core-sidebar.refresh",
+					"when": "view == herdr-core-sidebar.terminals",
+					"group": "navigation"
+				}
+			],
+			"commandPalette": [
+				{
+					"command": "herdr-core-sidebar.refresh",
+					"when": "view == herdr-core-sidebar.terminals"
+				}
+			]
+		},
+		"configuration": {
+			"title": "Herdr Core",
+			"properties": {
+				"herdr-core-sidebar.executable": {
+					"type": "string",
+					"scope": "machine",
+					"default": "",
+					"markdownDescription": "Path to the `hc` executable. Leave empty to look for `hc` / `herdr-core` on PATH, then in herdr-core's default install folder."
+				},
+				"herdr-core-sidebar.historyLines": {
+					"type": "number",
+					"scope": "window",
+					"default": 1000,
+					"minimum": 0,
+					"description": "Lines of scrollback to show when entering a terminal."
+				}
+			}
+		}
+	}
+}
