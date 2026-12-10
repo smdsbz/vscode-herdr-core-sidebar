@@ -2,7 +2,7 @@
 	"name": "herdr-core-sidebar",
 	"displayName": "herdr-core sidebar",
 	"description": "Pick a herdr-core terminal in the sidebar and enter it as a VS Code terminal.",
-	"version": "0.0.2",
+	"version": "0.1.0",
 	"publisher": "smdsbz",
 	"license": "MIT",
 	"repository": {
