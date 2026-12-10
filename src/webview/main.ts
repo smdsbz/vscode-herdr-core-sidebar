@@ -1,4 +1,5 @@
 import type { FromWebviewMessage, MachineView, PaneView, Place, RowView, SpaceView, TabView, ThemeFacts, ToWebviewMessage, ViewState } from '../view/protocol';
+import type { Dot } from '../hc/types';
 import { GLYPHS, type Glyph } from './codicons';
 
 declare function acquireVsCodeApi(): { postMessage(message: unknown): void };
@@ -35,40 +36,88 @@ function pct(share: number): string {
 	return `${(share * 100).toFixed(4)}%`;
 }
 
-/** One element per key, in order, redrawn only when its content changed: a row under the pointer stays. */
-interface Item {
+/** An element of the list: kept while its key is, redone only when what it shows changed, moved only when its place did. */
+interface Part {
 	key: string;
+	tag: string;
 	className: string;
-	signature: string;
-	build: (node: HTMLElement) => Node[];
+	/** Makes it otherwise than a plain element: the level icons are SVG. */
+	make?: () => HTMLElement;
+	/** Of what the element shows itself; `set` runs again when this changes. */
+	signature?: string;
+	set?(node: HTMLElement): void;
+	/** What it holds, by key and in order. */
+	children?(): readonly Part[];
 }
 
 const kept = new WeakMap<HTMLElement, Map<string, HTMLElement>>();
 
-function syncChildren(parent: HTMLElement, items: readonly Item[]): void {
+function sync(parent: HTMLElement, parts: readonly Part[]): void {
 	let byKey = kept.get(parent);
 	if (!byKey) {
 		byKey = new Map();
 		kept.set(parent, byKey);
 	}
 	for (const [key, node] of byKey) {
-		if (!items.some((item) => item.key === key)) {
+		if (!parts.some((part) => part.key === key)) {
 			node.remove();
 			byKey.delete(key);
 		}
 	}
-	for (const item of items) {
-		let node = byKey.get(item.key);
+	let at = parent.firstElementChild;
+	for (const part of parts) {
+		let node = byKey.get(part.key);
 		if (!node) {
-			node = el('section', item.className);
-			byKey.set(item.key, node);
+			node = part.make ? part.make() : document.createElement(part.tag);
+			node.setAttribute('class', part.className);
+			if (node instanceof HTMLButtonElement) {
+				node.type = 'button';
+			}
+			byKey.set(part.key, node);
 		}
-		if (node.dataset.signature !== item.signature) {
-			node.dataset.signature = item.signature;
-			node.replaceChildren(...item.build(node));
+		if (node === at) {
+			at = node.nextElementSibling;
+		} else {
+			parent.insertBefore(node, at);
 		}
-		parent.append(node);
+		if (part.set && node.dataset.signature !== (part.signature ?? '')) {
+			node.dataset.signature = part.signature ?? '';
+			part.set(node);
+		}
+		if (part.children) {
+			sync(node, part.children());
+		}
 	}
+}
+
+/** An SVG icon among HTML elements: nothing is asked of it but its class. */
+function levelPart(glyph: Glyph): Part {
+	return { key: 'level', tag: 'svg', className: 'level', make: () => level(glyph) as unknown as HTMLElement };
+}
+
+/** A word in an element of its own, which stays and only has its text changed. */
+function textPart(key: string, className: string, text: string, tag = 'span'): Part {
+	return {
+		key,
+		tag,
+		className,
+		signature: text,
+		set: (node) => {
+			node.textContent = text;
+		},
+	};
+}
+
+function dotPart(state: Dot): Part {
+	return {
+		key: 'dot',
+		tag: 'span',
+		className: 'dot',
+		signature: state,
+		set: (node) => {
+			node.className = `dot ${state}`;
+		},
+	};
 }
 
 function render(state: ViewState): void {
@@ -89,11 +138,11 @@ function render(state: ViewState): void {
 		summary.replaceChildren(...nodes);
 	}
 
-	syncChildren(
-		list,
-		state.machines.map((machine) => ({ key: machine.machine ?? '', className: 'machine', signature: JSON.stringify(machine), build: (node) => machineNodes(node, machine, state.scope) })),
-	);
 	notice.remove();
+	sync(
+		list,
+		state.machines.map((machine) => machinePart(machine, state.scope)),
+	);
 	if (state.machines.length === 0) {
 		// Nothing can be listed before hc answers; with no folder open every terminal is.
 		const text = connection.state === 'error' ? '' : connection.state === 'connecting' ? 'Waiting for hc…' : state.scope ? `No live hc terminals under ${state.scope}.` : 'No live hc terminals.';
@@ -107,81 +156,120 @@ function render(state: ViewState): void {
 	}
 }
 
-function machineNodes(node: HTMLElement, machine: MachineView, scope: string): Node[] {
-	node.dataset.machine = machine.machine ?? '';
-	const head = el('div', 'machine-head');
-	head.append(level(machine.machine === null ? 'vm' : 'remote-explorer'), el('span', 'title', machine.title));
-	if (machine.connected) {
-		head.append(action('New Space', 'new-folder', { type: 'newSpace', machine: machine.machine }));
+/** A machine: its line, its spaces with their tabs, then its terminals that are in no space. */
+function machinePart(machine: MachineView, scope: string): Part {
+	let emptyText: string | null = null;
+	if (machine.rows.length === 0 && machine.spaces.length === 0) {
+		emptyText = machine.machine === null ? (scope ? `No live hc terminals under ${scope}.` : 'No live hc terminals.') : 'No terminals.';
 	}
-	const spaces = el('div', 'spaces');
-	syncChildren(
-		spaces,
-		machine.spaces.map((space) => ({ key: space.key, className: 'space', signature: JSON.stringify(space), build: (spaceNode) => spaceNodes(spaceNode, machine, space) })),
-	);
-	const nodes: Node[] = [head, spaces];
-	if (machine.rows.length > 0) {
-		const rows = el('div', 'rows');
-		for (const row of machine.rows) {
-			rows.append(rowNode(row));
-		}
-		nodes.push(rows);
-	} else if (machine.spaces.length === 0) {
-		nodes.push(el('div', 'empty', machine.machine === null ? (scope ? `No live hc terminals under ${scope}.` : 'No live hc terminals.') : 'No terminals.'));
-	}
-	return nodes;
+	return {
+		key: machine.machine ?? '',
+		tag: 'section',
+		className: 'machine',
+		set: (node) => {
+			node.dataset.machine = machine.machine ?? '';
+		},
+		children: () => [
+			{
+				key: 'head',
+				tag: 'div',
+				className: 'machine-head',
+				children: () => [
+					levelPart(machine.machine === null ? 'vm' : 'remote-explorer'),
+					textPart('title', 'title', machine.title),
+					...(machine.connected ? [actionPart('New Space', 'new-folder', { type: 'newSpace', machine: machine.machine })] : []),
+				],
+			},
+			{ key: 'spaces', tag: 'div', className: 'spaces', children: () => machine.spaces.map((space) => spacePart(machine, space)) },
+			...(machine.rows.length > 0 ? [rowsPart(machine.rows)] : emptyText === null ? [] : [textPart('empty', 'empty', emptyText, 'div')]),
+		],
+	};
 }
 
-function spaceNodes(node: HTMLElement, machine: MachineView, space: SpaceView): Node[] {
-	node.dataset.space = space.spaceId ?? '';
-	const head = el('div', 'space-head');
-	head.append(level('folder-opened'), el('span', `dot ${space.dot}`), el('span', 'title', space.title));
-	if (space.spaceId !== null) {
-		const place: Place = { machine: machine.machine, spaceId: space.spaceId };
-		head.append(action('New Tab', 'empty-window', { type: 'newTab', place }), action('Rename Space', 'edit', { type: 'renameSpace', place }), action('Delete Space', 'trash', { type: 'deleteSpace', place }));
-	}
-	const tabs = el('div', 'tabs');
-	syncChildren(
-		tabs,
-		space.tabs.map((tab) => ({ key: tab.key, className: 'tab', signature: JSON.stringify(tab), build: (tabNode) => tabNodes(tabNode, machine, space, tab) })),
-	);
-	return [head, tabs];
+/** The lines of the terminals under a tab, or of a machine. */
+function rowsPart(rows: readonly RowView[]): Part {
+	return { key: 'rows', tag: 'div', className: 'rows', children: () => rows.map(rowPart) };
 }
 
-function tabNodes(node: HTMLElement, machine: MachineView, space: SpaceView, tab: TabView): Node[] {
-	node.dataset.machine = machine.machine ?? '';
-	node.dataset.space = space.spaceId ?? '';
-	node.dataset.tab = tab.tabId ?? '';
-	const head = el('div', 'tab-head');
-	head.append(level('layout'), el('span', `dot ${tab.dot}`), el('span', 'title', tab.title));
-	if (space.spaceId !== null && tab.tabId !== null) {
-		const place: Place = { machine: machine.machine, spaceId: space.spaceId, tabId: tab.tabId };
-		head.append(action('Rename Tab', 'edit', { type: 'renameTab', place }), action('Delete Tab', 'trash', { type: 'deleteTab', place }));
-	}
-	const thumb = el('div', 'thumb');
-	for (const pane of tab.panes) {
-		thumb.append(paneNode(pane));
-	}
-	const nodes: Node[] = [head, thumb];
-	if (tab.rows.length > 0) {
-		const rows = el('div', 'rows');
-		for (const row of tab.rows) {
-			rows.append(rowNode(row));
-		}
-		nodes.push(rows);
-	}
-	return nodes;
+/** A space of a machine: its line, then its tabs. */
+function spacePart(machine: MachineView, space: SpaceView): Part {
+	const place = space.spaceId === null ? null : { machine: machine.machine, spaceId: space.spaceId };
+	return {
+		key: space.key,
+		tag: 'section',
+		className: 'space',
+		set: (node) => {
+			node.dataset.space = space.spaceId ?? '';
+		},
+		children: () => [
+			{
+				key: 'head',
+				tag: 'div',
+				className: 'space-head',
+				children: () => [
+					levelPart('folder-opened'),
+					dotPart(space.dot),
+					textPart('title', 'title', space.title),
+					...(place
+						? [
+								actionPart('New Tab', 'empty-window', { type: 'newTab', place }),
+								actionPart('Rename Space', 'edit', { type: 'renameSpace', place }),
+								actionPart('Delete Space', 'trash', { type: 'deleteSpace', place }),
+							]
+						: []),
+				],
+			},
+			{ key: 'tabs', tag: 'div', className: 'tabs', children: () => space.tabs.map((tab) => tabPart(machine, space, tab)) },
+		],
+	};
+}
+
+/** A tab of a space, drawn as its split layout: its line, the thumbnail, then the terminals of its tab without a pane. */
+function tabPart(machine: MachineView, space: SpaceView, tab: TabView): Part {
+	const place: Place | null = space.spaceId !== null && tab.tabId !== null ? { machine: machine.machine, spaceId: space.spaceId, tabId: tab.tabId } : null;
+	return {
+		key: tab.key,
+		tag: 'section',
+		className: 'tab',
+		set: (node) => {
+			node.dataset.machine = machine.machine ?? '';
+			node.dataset.space = space.spaceId ?? '';
+			node.dataset.tab = tab.tabId ?? '';
+		},
+		children: () => [
+			{
+				key: 'head',
+				tag: 'div',
+				className: 'tab-head',
+				children: () => [
+					levelPart('layout'),
+					dotPart(tab.dot),
+					textPart('title', 'title', tab.title),
+					...(place
+						? [actionPart('Rename Tab', 'edit', { type: 'renameTab', place }), actionPart('Delete Tab', 'trash', { type: 'deleteTab', place })]
+						: []),
+				],
+			},
+			{ key: 'thumb', tag: 'div', className: 'thumb', children: () => tab.panes.map(panePart) },
+			...(tab.rows.length > 0 ? [rowsPart(tab.rows)] : []),
+		],
+	};
 }
 
 /** A button at the right of a row; what it asks for is kept on it. */
-function action(label: string, icon: Glyph, message: FromWebviewMessage): HTMLButtonElement {
-	const node = el('button', 'act');
-	node.type = 'button';
-	node.title = label;
-	node.setAttribute('aria-label', label);
-	node.append(iconOf(icon));
-	node.dataset.msg = JSON.stringify(message);
-	return node;
+function actionPart(label: string, icon: Glyph, message: FromWebviewMessage): Part {
+	return {
+		key: label,
+		tag: 'button',
+		className: 'act',
+		signature: JSON.stringify(message),
+		set: (node) => {
+			node.title = label;
+			node.setAttribute('aria-label', label);
+			node.dataset.msg = JSON.stringify(message);
+			node.replaceChildren(iconOf(icon));
+		},
+	};
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -205,39 +293,48 @@ function level(glyph: Glyph): SVGSVGElement {
 	return node;
 }
 
-function paneNode(pane: PaneView): HTMLElement {
-	const button = pane.address === null ? null : el('button', 'pane');
-	const node: HTMLElement = button ?? el('div', 'pane');
-	node.style.left = pct(pane.x);
-	node.style.top = pct(pane.y);
-	node.style.width = pct(pane.w);
-	node.style.height = pct(pane.h);
-	node.title = pane.tooltip;
-	if (button) {
-		button.type = 'button';
-		button.dataset.address = pane.address as string;
-	}
-	if (pane.paneId !== null) {
-		node.dataset.pane = pane.paneId;
-	}
-	node.classList.toggle('open', pane.open);
-	const head = el('span', 'head');
-	head.append(el('span', `dot ${pane.dot}`), el('span', 'label', pane.label));
-	node.append(head);
-	if (pane.sub) {
-		node.append(el('span', 'sub', pane.sub));
-	}
-	return node;
+/** A pane of a thumbnail. One the document gives no id, or one that is not a terminal, is known by its place. */
+function panePart(pane: PaneView, at: number): Part {
+	return {
+		key: `${pane.paneId ?? at}:${pane.address === null ? 'other' : 'terminal'}`,
+		tag: pane.address === null ? 'div' : 'button',
+		className: 'pane',
+		signature: JSON.stringify([pane.x, pane.y, pane.w, pane.h, pane.address, pane.paneId, pane.tooltip, pane.open]),
+		set: (node) => {
+			node.style.left = pct(pane.x);
+			node.style.top = pct(pane.y);
+			node.style.width = pct(pane.w);
+			node.style.height = pct(pane.h);
+			node.title = pane.tooltip;
+			if (pane.address !== null) {
+				node.dataset.address = pane.address;
+			}
+			if (pane.paneId !== null) {
+				node.dataset.pane = pane.paneId;
+			}
+			node.classList.toggle('open', pane.open);
+		},
+		children: () => [
+			{ key: 'head', tag: 'span', className: 'head', children: () => [dotPart(pane.dot), textPart('label', 'label', pane.label)] },
+			...(pane.sub ? [textPart('sub', 'sub', pane.sub)] : []),
+		],
+	};
 }
 
-function rowNode(row: RowView): HTMLButtonElement {
-	const node = el('button', 'row');
-	node.type = 'button';
-	node.title = row.tooltip;
-	node.dataset.address = row.address;
-	node.classList.toggle('open', row.open);
-	node.append(el('span', `dot ${row.dot}`), el('span', 'title', row.row));
-	return node;
+/** A line: one terminal, named by where it is and what it is. */
+function rowPart(row: RowView): Part {
+	return {
+		key: row.address,
+		tag: 'button',
+		className: 'row',
+		signature: JSON.stringify([row.tooltip, row.open]),
+		set: (node) => {
+			node.title = row.tooltip;
+			node.dataset.address = row.address;
+			node.classList.toggle('open', row.open);
+		},
+		children: () => [dotPart(row.dot), textPart('title', 'title', row.row)],
+	};
 }
 
 list.addEventListener('click', (event) => {
@@ -337,7 +434,7 @@ function placeMenu(): void {
 	menu.style.top = `${Math.max(0, Math.min(rect.top + on.dy, window.innerHeight - menu.offsetHeight - 4))}px`;
 }
 
-/** The browser can still scroll the list after a redraw (one scrolled to its end is pulled back when it got shorter). */
+/** The browser can still scroll the list after a redraw: to keep what is in view in place, or to pull one at its end back when it got shorter. */
 function afterRedraw(): void {
 	settling = true;
 	requestAnimationFrame(() => {
