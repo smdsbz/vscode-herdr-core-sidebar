@@ -118,20 +118,27 @@ export class Agents {
 		return this.names.every((name) => name in this.address);
 	}
 
+	/** Leaves no core and no state of this session behind. */
 	private async reset(): Promise<void> {
 		try {
 			this.hcRun(['server', 'stop']);
 		} catch {
 			// no core was running
 		}
-		await until(() => {
-			try {
-				return !('pid' in (JSON.parse(this.hcRun(['server', 'status'])) as Record<string, unknown>));
-			} catch {
-				return true; // the core is not reachable any more
-			}
-		}, 'the core to stop', 20000);
-		rmSync(sessionDir(), { recursive: true, force: true });
+		// Only on Windows does `server status` answer without starting a core: elsewhere asking
+		// would start one, so the stopped core is given time to exit instead.
+		if (process.platform === 'win32') {
+			await until(() => {
+				try {
+					return !('pid' in (JSON.parse(this.hcRun(['server', 'status'])) as Record<string, unknown>));
+				} catch {
+					return true; // the core is not reachable any more
+				}
+			}, 'the core to stop', 20000);
+		} else {
+			await sleep(2000);
+		}
+		rmSync(sessionDir(), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 	}
 }
 

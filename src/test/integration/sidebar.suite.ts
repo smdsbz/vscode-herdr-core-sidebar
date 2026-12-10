@@ -32,7 +32,8 @@ suite('herdr-core sidebar', () => {
 			terminal.dispose();
 		}
 		toasts.restore();
-		return agents.stop();
+		// After a setup that failed there is no session to stop.
+		return agents?.stop();
 	});
 
 	suite('a terminal the test attaches with the extension\'s own parts', () => {
