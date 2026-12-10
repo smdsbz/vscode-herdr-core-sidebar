@@ -5,7 +5,7 @@ import { TerminalManager } from './terminal/manager';
 import { TerminalsView, VIEW_ID } from './view/provider';
 
 export function activate(context: vscode.ExtensionContext): void {
-	const output = vscode.window.createOutputChannel('Herdr Core');
+	const output = vscode.window.createOutputChannel('herdr-core sidebar');
 	const log = (message: string): void => output.appendLine(`${new Date().toISOString()} ${message}`);
 	const watcher = new HcWatcher(log);
 	const manager: TerminalManager = new TerminalManager(watcher, () => terminalDisplay(view.theme()));

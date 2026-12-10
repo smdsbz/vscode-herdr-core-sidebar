@@ -1,5 +1,6 @@
 import * as esbuild from 'esbuild';
-import { mkdirSync } from 'node:fs';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const production = process.argv.includes('--production');
 const watch = process.argv.includes('--watch');
@@ -13,7 +14,11 @@ const shared = {
 };
 
 async function main() {
-	mkdirSync('dist', { recursive: true });
+	// Start from an empty folder, so a production build does not ship the source maps of an earlier dev build.
+	fs.mkdirSync('dist', { recursive: true });
+	for (const name of fs.readdirSync('dist')) {
+		fs.rmSync(path.join('dist', name), { recursive: true, force: true });
+	}
 
 	if (watch) {
 		console.log('[watch] build started');

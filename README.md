@@ -1,8 +1,8 @@
-# Herdr Core for VS Code
+# herdr-core sidebar
 
 Pick a [herdr-core](https://herdr.dev/core) terminal from the Secondary Side Bar and drop straight into it. herdr-app tabs are drawn as small layout thumbnails, so you can see at a glance which terminal is where and click the one you want.
 
-<img src="images/overview.png" alt="VS Code with the Herdr Core view in the Secondary Side Bar and a terminal open in the panel" width="960">
+<img src="images/overview.png" alt="VS Code with the herdr-core sidebar view in the Secondary Side Bar and a terminal open in the panel" width="960">
 
 ## Features
 
@@ -20,13 +20,13 @@ Pick a [herdr-core](https://herdr.dev/core) terminal from the Secondary Side Bar
 
 ## Quick start
 
-1. Install the extension (from the Extension Marketplace, or from a VSIX).
-2. Open the **Herdr Core** view in the Secondary Side Bar, or run **Herdr Core: Focus on Terminals View** from the Command Palette.
+1. Install the extension from the [Extension Marketplace](https://marketplace.visualstudio.com/items?itemName=smdsbz.herdr-core-sidebar), or from a VSIX.
+2. Open the **herdr-core sidebar** view in the Secondary Side Bar, or run **herdr-core sidebar: Focus on Terminals View** from the Command Palette.
 3. Click a box in a thumbnail, or a line in the list.
 
 The numbered markers in the picture above:
 
-1. The **Herdr Core** view, in the Secondary Side Bar.
+1. The **herdr-core sidebar** view, in the Secondary Side Bar.
 2. A **thumbnail**: one box per terminal, in the tab's own arrangement.
 3. The terminal opens in VS Code's **terminal panel**. The sidebar stays put, so you can keep picking.
 
@@ -41,7 +41,7 @@ Everything below follows one way of reading a line: **what / which** on the left
 - **Rows under a thumbnail.** Terminals that belong to the tab but have no place on screen, such as helpers started by one of its agents, or panes that are stacked or hidden.
 - **Loose terminals.** Terminals that are not in any herdr-app tab, for example anything started with `hc run`. They read `folder / name`, and a terminal on another machine carries that machine's name on the right.
 
-<img src="images/all-terminals.png" alt="The Herdr Core view with no folder open: a tab on another machine, a helper row and loose terminals" width="300">
+<img src="images/all-terminals.png" alt="The herdr-core sidebar view with no folder open: a tab on another machine, a helper row and loose terminals" width="330">
 
 Here no folder is open, so everything is listed. The tab and one loose terminal are on a machine called `build-box`, which is shown on the right; the other terminals are on this machine.
 
@@ -87,7 +87,7 @@ In a remote window the extension runs on the remote machine, so it lists that ma
 
 ## Command
 
-- **Herdr Core: Refresh** (also the refresh button in the view's title bar): drops the connection and reads everything again.
+- **herdr-core sidebar: Refresh** (also the refresh button in the view's title bar): drops the connection and reads everything again.
 
 ## Developing
 
@@ -98,3 +98,9 @@ npm test
 ```
 
 Press `F5` to launch an Extension Development Host. The extension talks to hc through `hc connect`, so it shows your own terminals as soon as the view opens.
+
+To build a VSIX, run `npx @vscode/vsce package`.
+
+## License
+
+[MIT](LICENSE). This is an independent client of herdr-core, not part of the herdr-core project.

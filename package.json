@@ -1,9 +1,15 @@
 {
 	"name": "herdr-core-sidebar",
-	"displayName": "Herdr Core",
+	"displayName": "herdr-core sidebar",
 	"description": "Pick a herdr-core terminal in the sidebar and enter it as a VS Code terminal.",
 	"version": "0.0.1",
-	"publisher": "unpublished",
+	"publisher": "smdsbz",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/smdsbz/vscode-herdr-core-sidebar.git"
+	},
+	"icon": "media/icon.png",
 	"engines": {
 		"vscode": "^1.146.0"
 	},
@@ -14,7 +20,8 @@
 		"herdr",
 		"herdr-core",
 		"hc",
-		"terminal"
+		"terminal",
+		"sidebar"
 	],
 	"extensionKind": [
 		"workspace"
@@ -31,11 +38,13 @@
 		"compile": "node esbuild.mjs",
 		"watch": "node esbuild.mjs --watch",
 		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.webview.json",
-		"test": "tsc -p tsconfig.json && node --test \"out/**/*.test.js\""
+		"test": "tsc -p tsconfig.json && node --test \"out/**/*.test.js\"",
+		"package": "vsce package"
 	},
 	"devDependencies": {
 		"@types/node": "22.20.7",
 		"@types/vscode": "1.146.0",
+		"@vscode/vsce": "^4.1.1",
 		"esbuild": "0.28.2",
 		"typescript": "5.9.3"
 	},
@@ -44,7 +53,7 @@
 			"secondarySidebar": [
 				{
 					"id": "herdr-core-sidebar",
-					"title": "Herdr Core",
+					"title": "herdr-core sidebar",
 					"icon": "media/panel.svg"
 				}
 			]
@@ -63,6 +72,7 @@
 			{
 				"command": "herdr-core-sidebar.refresh",
 				"title": "Refresh",
+				"category": "herdr-core sidebar",
 				"icon": "$(refresh)"
 			}
 		],
@@ -82,7 +92,7 @@
 			]
 		},
 		"configuration": {
-			"title": "Herdr Core",
+			"title": "herdr-core sidebar",
 			"properties": {
 				"herdr-core-sidebar.executable": {
 					"type": "string",
