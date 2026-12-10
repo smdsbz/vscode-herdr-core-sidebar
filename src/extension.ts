@@ -1,15 +1,20 @@
 import * as vscode from 'vscode';
+import { LayoutEditor } from './hc/editor';
 import { HcWatcher } from './hc/watch';
 import { terminalDisplay } from './terminal/display';
 import { TerminalManager } from './terminal/manager';
+import type { ThemeFacts } from './view/protocol';
 import { TerminalsView, VIEW_ID } from './view/provider';
 
 export function activate(context: vscode.ExtensionContext): void {
 	const output = vscode.window.createOutputChannel('herdr-core sidebar');
 	const log = (message: string): void => output.appendLine(`${new Date().toISOString()} ${message}`);
+	const theme: { facts: ThemeFacts } = { facts: { fg: null, bg: null, cursor: null } };
+	const display = () => terminalDisplay(theme.facts);
 	const watcher = new HcWatcher(log);
-	const manager: TerminalManager = new TerminalManager(watcher, () => terminalDisplay(view.theme()));
-	const view: TerminalsView = new TerminalsView(context.extensionUri, watcher, manager, log);
+	const manager = new TerminalManager(watcher, display);
+	const editor = new LayoutEditor(watcher, display, log);
+	const view = new TerminalsView(context.extensionUri, watcher, manager, editor, theme, log);
 
 	context.subscriptions.push(
 		output,

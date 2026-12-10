@@ -55,6 +55,15 @@ export const WHERE_LABEL = 'where';
 /** The core document herdr-app keeps each machine's spaces, tabs and splits in. */
 export const LAYOUT_DOC = 'herdr-app';
 
+/** A machine this core has added. */
+export interface MachineInfo {
+	name: string;
+	/** Whether the core reaches it now. */
+	connected: boolean;
+	/** Added with `--temp` for one task: herdr-app gives it no spaces. */
+	temporary: boolean;
+}
+
 export type JsonRecord = { [key: string]: unknown };
 
 export function isRecord(value: unknown): value is JsonRecord {

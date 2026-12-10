@@ -21,3 +21,13 @@ export function isInside(folders: readonly string[], path: string, caseMode: Pat
 		return base !== '' && (target === base || target.startsWith(base.endsWith('/') ? base : `${base}/`));
 	});
 }
+
+/** A folder as a name, as herdr-app names a space after one: its last part, `~` for the home folder. */
+export function folderName(path: string, home: string): string {
+	const trimmed = path.replace(/[\\/]+$/, '');
+	if (!trimmed || trimmed.toLowerCase() === home.replace(/[\\/]+$/, '').toLowerCase()) {
+		return trimmed ? '~' : path.slice(0, 1) || '~';
+	}
+	const cut = Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\'));
+	return cut < 0 ? trimmed : trimmed.slice(cut + 1);
+}

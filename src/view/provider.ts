@@ -4,28 +4,33 @@ import { realpathSync } from 'node:fs';
 import { basename } from 'node:path';
 import { parseHexColor } from '../hc/color';
 import { caseModeFor } from '../hc/paths';
+import type { LayoutEditor } from '../hc/editor';
 import type { TerminalManager } from '../terminal/manager';
 import type { HcWatcher } from '../hc/watch';
-import { buildGroups, type ScopeFolder } from './model';
+import { SidebarActions } from './actions';
+import { buildMachines, type ScopeFolder } from './model';
 import type { FromWebviewMessage, ThemeFacts, ToWebviewMessage, ViewState } from './protocol';
 
 export const VIEW_ID = 'herdr-core-sidebar.terminals';
 const SETTLE_MS = 100;
 
-/** The sidebar list: one thumbnail per herdr-app tab, then the terminals without a place. */
+/** The sidebar list: machines, their spaces with tabs as thumbnails, then terminals without a place. */
 export class TerminalsView implements vscode.WebviewViewProvider {
 	private view: vscode.WebviewView | null = null;
 	private timer: NodeJS.Timeout | undefined;
-	private facts: ThemeFacts = { fg: null, bg: null, cursor: null };
+	private last: ViewState | null = null;
+	private readonly actions: SidebarActions;
 
 	constructor(
 		private readonly extensionUri: vscode.Uri,
 		private readonly watcher: HcWatcher,
 		private readonly terminals: TerminalManager,
+		editor: LayoutEditor,
+		private readonly theme: { facts: ThemeFacts },
 		private readonly log: (message: string) => void,
-	) {}
-
-	readonly theme = (): ThemeFacts => this.facts;
+	) {
+		this.actions = new SidebarActions(editor, watcher.layoutDocs, () => this.last);
+	}
 
 	resolveWebviewView(view: vscode.WebviewView): void {
 		this.view = view;
@@ -63,6 +68,7 @@ export class TerminalsView implements vscode.WebviewViewProvider {
 			clearTimeout(this.timer);
 		}
 		this.view = null;
+		this.last = null;
 	}
 
 	private push(force = false): void {
@@ -78,16 +84,18 @@ export class TerminalsView implements vscode.WebviewViewProvider {
 		const stateView: ViewState = {
 			connection,
 			scope,
-			groups: buildGroups({
+			machines: buildMachines({
 				terminals: this.watcher.store.all(),
 				layoutDocs: this.watcher.layoutDocs,
-				machineOrder: this.watcher.machineOrder,
+				machines: this.watcher.machines,
+				connected: state.kind === 'ready',
 				folders,
 				caseMode: caseModeFor(process.platform),
 				open: this.terminals.openAddresses(),
 				home: process.env.USERPROFILE || process.env.HOME || '',
 			}),
 		};
+		this.last = stateView;
 		void view.webview.postMessage({ type: 'state', state: stateView } satisfies ToWebviewMessage);
 	}
 
@@ -110,13 +118,15 @@ export class TerminalsView implements vscode.WebviewViewProvider {
 						bg: parseHexColor(message.facts?.bg) ?? null,
 						cursor: parseHexColor(message.facts?.cursor) ?? null,
 					};
-					if (JSON.stringify(facts) !== JSON.stringify(this.facts)) {
+					if (JSON.stringify(facts) !== JSON.stringify(this.theme.facts)) {
 						this.log(`terminal colors: fg=${facts.fg} bg=${facts.bg} cursor=${facts.cursor}`);
 					}
-					this.facts = facts;
+					this.theme.facts = facts;
 					this.terminals.updateDisplay();
 				}
 				break;
+			default:
+				void this.actions.run(message);
 		}
 	}
 

@@ -19,6 +19,8 @@ export interface ItemView {
 export interface PaneView extends ItemView {
 	/** Null for a pane that is not a terminal (a mod pane). */
 	address: string | null;
+	/** Its id in the tab's arrangement, to split from or close it; null when the document gives none. */
+	paneId: string | null;
 	x: number;
 	y: number;
 	w: number;
@@ -27,44 +29,72 @@ export interface PaneView extends ItemView {
 
 export interface RowView extends ItemView {
 	address: string;
-	/** How the line names it: "folder / name", read like a tab heading's "space / tab". */
+	/** How the line names it: "folder / name". */
 	row: string;
-	/** The machine it is on, when no heading above the line already names it (null for this machine). */
+}
+
+/** A tab of a space on a machine: where a change is made. The machine is null for this one. */
+export interface Place {
 	machine: string | null;
+	spaceId: string | null;
+	tabId?: string | null;
 }
 
 /** A tab of a herdr-app space, drawn as its split layout. */
-export interface TabGroupView {
-	kind: 'tab';
+export interface TabView {
 	key: string;
+	spaceId: string | null;
+	tabId: string | null;
+	/** Given, else its number, as herdr-app calls it. */
 	title: string;
-	machine: string | null;
-	settled: boolean;
 	dot: Dot;
 	panes: PaneView[];
 	/** Its terminals without a pane on screen: stacked, hidden, or helpers of its agents. */
 	rows: RowView[];
 }
 
-export interface ListGroupView {
-	kind: 'list';
+export interface SpaceView {
 	key: string;
-	/** The tab's "space / tab"; empty for loose terminals, which have no heading. */
+	spaceId: string | null;
+	/** Given, else where its first terminal is, as herdr-app calls it. */
 	title: string;
-	machine: string | null;
 	dot: Dot;
-	rows: RowView[];
+	tabs: TabView[];
 }
 
-export type GroupView = TabGroupView | ListGroupView;
+export interface MachineView {
+	/** Null for this computer. */
+	machine: string | null;
+	title: string;
+	/** Whether hc reaches it now. A machine that is away offers no new space. */
+	connected: boolean;
+	spaces: SpaceView[];
+	/** Its terminals that are in no space. */
+	rows: RowView[];
+}
 
 export interface ViewState {
 	connection: { state: 'connecting' | 'ready' | 'error'; detail: string };
 	/** What is listed: empty when every terminal is, else the project folders. */
 	scope: string;
-	groups: GroupView[];
+	/** Nothing while hc is not connected: there are no machines to show yet. */
+	machines: MachineView[];
 }
 
 export type ToWebviewMessage = { type: 'state'; state: ViewState } | { type: 'theme' };
 
-export type FromWebviewMessage = { type: 'open'; address: string } | { type: 'refresh' } | { type: 'theme'; facts: ThemeFacts } | { type: 'ready' };
+/** What the sidebar asks for. A change names its place so it lands on the right machine. */
+export type FromWebviewMessage =
+	| { type: 'open'; address: string }
+	| { type: 'refresh' }
+	| { type: 'theme'; facts: ThemeFacts }
+	| { type: 'ready' }
+	| { type: 'newSpace'; machine: string | null }
+	| { type: 'newTab'; place: Place }
+	| { type: 'renameSpace'; place: Place }
+	| { type: 'deleteSpace'; place: Place }
+	| { type: 'renameTab'; place: Place }
+	| { type: 'deleteTab'; place: Place }
+	| { type: 'split'; place: Place; paneId: string; direction: 'right' | 'down' }
+	/** Ends the terminal; its pane leaves the layout when it has one. */
+	| { type: 'deleteTerminal'; address: string };

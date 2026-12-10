@@ -1,18 +1,13 @@
 import * as vscode from 'vscode';
 import { HcConnection, type Display, type HcStream, type StreamCallbacks } from './connection';
 import { resolveHc } from './executable';
-import { isRecord, LAYOUT_DOC, type Terminal } from './types';
+import { isRecord, LAYOUT_DOC, type MachineInfo, type Terminal } from './types';
 import { TerminalStore, type EventParams } from './store';
 
 export type WatchState =
 	| { readonly kind: 'connecting' }
 	| { readonly kind: 'ready'; readonly version: string; readonly coreName: string; readonly executable: string }
 	| { readonly kind: 'error'; readonly message: string };
-
-export interface MachineView {
-	name: string;
-	state: string;
-}
 
 export interface AttachParams {
 	terminal: string;
@@ -29,6 +24,7 @@ export interface Reattacheable {
 
 const DOC_SETTLE_MS = 50;
 const MAX_RETRY_MS = 15_000;
+const MACHINE_POLL_MS = 15_000;
 
 /**
  * One `hc connect` session, kept alive: the terminal table, each machine's
@@ -38,8 +34,9 @@ export class HcWatcher {
 	readonly store = new TerminalStore();
 	/** The `herdr-app` document of each machine: '' for this one, else the machine's name. */
 	readonly layoutDocs = new Map<string, unknown>();
-	/** Added machines, in the core's order. */
-	machineOrder: string[] = [];
+	/** The machines this core has added, in its order. This one is not among them. */
+	machines: MachineInfo[] = [];
+	/** The added machines the core reaches now. */
 	private connected = new Set<string>();
 
 	private readonly changeEmitter = new vscode.EventEmitter<void>();
@@ -55,6 +52,7 @@ export class HcWatcher {
 	private events: { stream: HcStream | null; line: Buffer; owed: number } | null = null;
 	private pendingDocs = new Set<string>();
 	private docTimer: NodeJS.Timeout | undefined;
+	private machinesTimer: NodeJS.Timeout | undefined;
 	private current: WatchState = { kind: 'connecting' };
 	private started = false;
 	private disposed = false;
@@ -89,6 +87,7 @@ export class HcWatcher {
 		if (this.docTimer) {
 			clearTimeout(this.docTimer);
 		}
+		clearInterval(this.machinesTimer);
 		this.connection?.dispose();
 		this.changeEmitter.dispose();
 		this.stateEmitter.dispose();
@@ -111,6 +110,14 @@ export class HcWatcher {
 
 	unregister(session: Reattacheable): void {
 		this.sessions.delete(session);
+	}
+
+	/** A request on the live connection; rejects while there is none. */
+	call<T>(method: string, params?: object): Promise<T> {
+		if (!this.connection || this.current.kind !== 'ready') {
+			return Promise.reject(new Error('not connected to herdr-core'));
+		}
+		return this.connection.call<T>(method, params);
 	}
 
 	changed(): void {
@@ -150,12 +157,11 @@ export class HcWatcher {
 			return false;
 		}
 		this.connection = conn;
+		this.machinesTimer = setInterval(() => void this.pollMachines(conn), MACHINE_POLL_MS);
 		try {
 			await this.subscribe(conn);
 			this.layoutDocs.clear();
-			const machines = await conn.call<{ machines: MachineView[] }>('machine.list', {});
-			this.machineOrder = (machines.machines ?? []).map((m) => m.name);
-			this.connected = new Set((machines.machines ?? []).filter((m) => m.state === 'connected').map((m) => m.name));
+			await this.readMachines(conn);
 			await this.fetchDocs(['', ...this.connected]);
 			if (this.connection !== conn) {
 				return false;
@@ -169,10 +175,40 @@ export class HcWatcher {
 			await conn.closed;
 			return true;
 		} finally {
+			clearInterval(this.machinesTimer);
 			if (this.connection === conn) {
 				this.connection = null;
 				this.events = null;
 			}
+		}
+	}
+
+	/** Machines come and go without an event of their own: herdr-app asks about as often. */
+	private async pollMachines(conn: HcConnection): Promise<void> {
+		const before = JSON.stringify(this.machines);
+		try {
+			await this.readMachines(conn);
+		} catch (error) {
+			this.log(`could not list machines: ${error instanceof Error ? error.message : String(error)}`);
+			return;
+		}
+		if (this.connection === conn && JSON.stringify(this.machines) !== before) {
+			this.changeEmitter.fire();
+		}
+	}
+
+	private async readMachines(conn: HcConnection): Promise<void> {
+		const result = await conn.call<{ machines: MachineRecord[] }>('machine.list', {});
+		if (this.connection !== conn) {
+			return;
+		}
+		const before = this.connected;
+		this.machines = (result.machines ?? []).map((m) => ({ name: m.name, connected: m.state === 'connected', temporary: m.temporary === true }));
+		this.connected = new Set(this.machines.filter((m) => m.connected).map((m) => m.name));
+		// A machine that is back brings its layout with it.
+		const arrived = [...this.connected].filter((name) => !before.has(name));
+		if (arrived.length > 0) {
+			await this.fetchDocs(arrived);
 		}
 	}
 
@@ -311,4 +347,11 @@ export class HcWatcher {
 			this.wake = done;
 		});
 	}
+}
+
+/** A machine as `machine.list` tells it. */
+interface MachineRecord {
+	name: string;
+	state: string;
+	temporary?: boolean;
 }

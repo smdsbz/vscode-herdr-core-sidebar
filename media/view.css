@@ -30,10 +30,16 @@ body {
 	overflow-wrap: anywhere;
 }
 
-.notice {
+.notice,
+.empty {
 	padding: 4px 0;
 	font-size: 12px;
 	color: var(--vscode-descriptionForeground);
+}
+
+/* A machine's own lines start where its spaces do. */
+.empty {
+	padding-left: 8px;
 }
 
 .dot {
@@ -66,20 +72,45 @@ body {
 	background: var(--vscode-foreground);
 }
 
-.group {
+/* Three levels, each stepped 8 px in: the machine, its spaces, their tabs. */
+.machine {
 	margin: 0 0 14px;
 }
 
-.group-head {
+.machine-head,
+.space-head,
+.tab-head {
 	display: flex;
 	align-items: center;
 	gap: 6px;
+}
+
+.machine-head {
+	min-height: 24px;
+	font-size: 11px;
+	line-height: 16px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	color: var(--vscode-descriptionForeground);
+}
+
+.space-head {
+	min-height: 22px;
+	padding-left: 8px;
+	font-size: 12px;
+	font-weight: 600;
+}
+
+.tab-head {
 	min-height: 20px;
+	padding-left: 16px;
 	font-size: 12px;
 	line-height: 16px;
 }
 
-.group-head .title,
+.machine-head .title,
+.space-head .title,
+.tab-head .title,
 .row .title {
 	flex: 0 1 auto;
 	min-width: 0;
@@ -88,32 +119,63 @@ body {
 	white-space: nowrap;
 }
 
-.group-head .badge,
-.row .badge {
-	flex: 0 1 auto;
-	min-width: 0;
-	max-width: 60%;
-	margin-left: auto;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: 10px;
-	line-height: 14px;
-	padding: 0 5px;
-	border-radius: 7px;
-	background: var(--vscode-badge-background);
-	color: var(--vscode-badge-foreground);
+.machine-head .title,
+.space-head .title,
+.tab-head .title {
+	flex: 1 1 auto;
 }
 
-.group-head .settled {
+/* What level a row is: this machine or another, a space, or a tab. A terminal is known by its dot. */
+.level {
 	flex: none;
-	font-size: 10px;
+	width: 16px;
+	height: 16px;
 	color: var(--vscode-descriptionForeground);
+}
+
+/* What a row can do sits at its right, as the machine's does. */
+.act {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	padding: 0;
+	border: none;
+	border-radius: 3px;
+	background: transparent;
+	color: var(--vscode-descriptionForeground);
+	cursor: pointer;
+	appearance: none;
+}
+
+.act + .act {
+	margin-left: -2px;
+}
+
+.act svg {
+	width: 16px;
+	height: 16px;
+}
+
+.act:hover,
+.act:focus-visible {
+	background: var(--vscode-toolbar-hoverBackground);
+	color: var(--vscode-foreground);
+}
+
+.act:focus-visible,
+.pane:focus-visible,
+.row:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: -1px;
 }
 
 .thumb {
 	position: relative;
 	aspect-ratio: 16 / 10;
+	margin: 2px 0 4px 16px;
 }
 
 .pane {
@@ -147,12 +209,6 @@ button.pane:focus-visible {
 
 .pane.open {
 	box-shadow: inset 0 0 0 1px var(--vscode-textLink-foreground);
-}
-
-.pane:focus-visible,
-.row:focus-visible {
-	outline: 1px solid var(--vscode-focusBorder);
-	outline-offset: -1px;
 }
 
 .pane .head {
@@ -201,15 +257,15 @@ button.pane:focus-visible {
 	flex-direction: column;
 }
 
-.tab .rows {
-	margin: 4px 0 0 2px;
+/* Lines under a tab sit inside it, past its heading; a machine's own lines start where its spaces do. */
+.tab > .rows {
+	margin: 4px 0 0 18px;
 	padding-left: 6px;
 	border-left: 1px solid var(--vscode-panel-border);
 }
 
-/* A loose terminal's line starts where a tab heading starts: same left edge for dot and title. */
-.group.list > .rows {
-	margin-left: -6px;
+.machine > .rows {
+	margin: 2px 0 0 2px;
 }
 
 .row {
@@ -238,4 +294,47 @@ button.pane:focus-visible {
 .row.open .title,
 .pane.open .label {
 	color: var(--vscode-textLink-foreground);
+}
+
+/* What right-clicking a terminal offers, drawn where the pointer is. */
+.menu {
+	position: fixed;
+	z-index: 10;
+	min-width: 168px;
+	padding: 4px 0;
+	border: 1px solid var(--vscode-menu-border, var(--vscode-editorWidget-border, #454545));
+	border-radius: 5px;
+	background: var(--vscode-menu-background, var(--vscode-editorWidget-background, #252526));
+	color: var(--vscode-menu-foreground, var(--vscode-foreground));
+	box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.3));
+	font-size: 12px;
+}
+
+.menu-item {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	padding: 5px 12px 5px 10px;
+	border: none;
+	border-radius: 3px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	appearance: none;
+	cursor: pointer;
+}
+
+.menu-item svg {
+	flex: none;
+	width: 16px;
+	height: 16px;
+}
+
+.menu-item:hover,
+.menu-item:focus-visible {
+	background: var(--vscode-menu-selectionBackground, var(--vscode-list-activeSelectionBackground));
+	color: var(--vscode-menu-selectionForeground, var(--vscode-foreground));
+	outline: none;
 }

@@ -1,49 +1,51 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { REMOTE_TERMINALS, SPLIT_DOC, terminal } from '../hc/testdata';
-import { buildGroups } from './model';
-import type { GroupView, ListGroupView, TabGroupView } from './protocol';
+import type { MachineInfo } from '../hc/types';
+import { buildMachines } from './model';
+import type { MachineView, SpaceView } from './protocol';
 
 const PROJECT = 'C:\\Users\\me\\Projects\\app';
 const IN_PROJECT = { cwd: PROJECT };
 const LOCAL_LABELS = { 'herdr.space': 'spA', 'herdr.tab': 'tbA', where: 'app / 1' };
+/** A tab as herdr-app writes it: an arrangement with the tab's id around its panes. */
+const tab = (id: string, name: string, ...terminals: string[]) => ({ id, name, root: { id, type: 'row', children: terminals.map((t) => ({ id: `p-${t}`, type: 'block', content: { terminal: t } })) } });
 const LOCAL_DOC = {
 	spaces: [
-		{
-			id: 'spA',
-			name: '',
-			folder: PROJECT,
-			tabs: [
-				{ id: 'tbA', name: '', root: { type: 'column', children: [{ type: 'block', content: { terminal: 't2' } }, { type: 'block', content: { terminal: 't3' } }] } },
-				{ id: 'tbB', name: 'build', root: { type: 'block', content: { terminal: 't8' } } },
-			],
-		},
+		{ id: 'spA', name: '', folder: PROJECT, tabs: [tab('tbA', '', 't2', 't3'), tab('tbB', 'build', 't8')] },
+		{ id: 'spB', name: 'docs', folder: 'C:\\Users\\me\\docs', tabs: [tab('tbD', '', 't14')] },
+		{ id: 'spC', name: '', folder: PROJECT, tabs: [tab('tbE', '', 't15')] },
 	],
 };
 const DOCS = new Map<string, unknown>([
 	['', LOCAL_DOC],
-	['smdsbz-gateway-sh', SPLIT_DOC],
+	['build-box', SPLIT_DOC],
 ]);
 const NO_DOCS = new Map<string, unknown>();
+const BUILD_BOX: MachineInfo[] = [{ name: 'build-box', connected: true, temporary: false }];
 
 const terminals = () => [
 	terminal('t2', { ...IN_PROJECT, labels: LOCAL_LABELS, name: 'review', status: { state: 'working', app: 'claude', msg: 'Reading src' } }),
 	terminal('t3', { ...IN_PROJECT, cwd: `${PROJECT}\\src`, labels: LOCAL_LABELS, foreground: { pid: 1, name: 'bash', argv: ['/bin/bash'], cwd: `${PROJECT}\\src` } }),
 	terminal('t10', { ...IN_PROJECT, parent: 't2' }),
 	terminal('t8', { cwd: 'C:\\Users\\me\\elsewhere', labels: { 'herdr.space': 'spA', 'herdr.tab': 'tbB', where: 'app / build' } }),
+	terminal('t14', { ...IN_PROJECT, labels: { 'herdr.space': 'spB', 'herdr.tab': 'tbD', where: 'docs / 1' } }),
+	// In the layout, but with no `where` label: its space is called after the folder it is in.
+	terminal('t15', { ...IN_PROJECT, cwd: `${PROJECT}\\notes`, labels: { 'herdr.space': 'spC', 'herdr.tab': 'tbE' }, foreground: { pid: 4, name: 'bash', argv: ['/bin/bash'], cwd: `${PROJECT}\\notes` } }),
 	terminal('t11', { ...IN_PROJECT, labels: { 'herdr.space': 'spZ', 'herdr.tab': 'tbZ', where: 'z / 2' }, status: { state: 'done', app: 'codex' } }),
-	terminal('t13', { ...IN_PROJECT, name: 'materialize', status: { state: 'done', app: 'qodercli' } }),
+	terminal('t13', { ...IN_PROJECT, name: 'export', status: { state: 'done', app: 'agent-cli' } }),
 	terminal('t9', { cwd: 'C:\\Users\\me' }),
 	terminal('t7', { ...IN_PROJECT, labels: { 'herdr.space': 'spZ', 'herdr.tab': 'tbZ' }, state: 'finished', exit_code: 0 }),
-	terminal('smdsbz-gateway-sh/t9', { cwd: '/opt/x', name: 'builder' }),
+	terminal('build-box/t9', { cwd: '/opt/x', name: 'builder' }),
 	...REMOTE_TERMINALS,
 ];
 
-function groups(folders: string[], docs: Map<string, unknown> = DOCS): GroupView[] {
-	return buildGroups({
+function machines(folders: string[], docs: Map<string, unknown> = DOCS, overrides: Partial<{ connected: boolean; machines: MachineInfo[] }> = {}): MachineView[] {
+	return buildMachines({
 		terminals: terminals(),
 		layoutDocs: docs,
-		machineOrder: ['smdsbz-gateway-sh'],
+		machines: overrides.machines ?? BUILD_BOX,
+		connected: overrides.connected ?? true,
 		folders: folders.map((path) => ({ path, real: path })),
 		caseMode: 'insensitive',
 		open: new Set(['t3']),
@@ -51,100 +53,144 @@ function groups(folders: string[], docs: Map<string, unknown> = DOCS): GroupView
 	});
 }
 
-const keys = (shown: GroupView[]): string[] => shown.map((group) => group.key);
-const tab = (shown: GroupView[], key: string): TabGroupView => {
-	const group = shown.find((candidate) => candidate.key === key);
-	assert.ok(group && group.kind === 'tab', `${key} is listed as a tab`);
-	return group;
-};
+/** [space id, space title, its tabs as [tab id, tab title]] */
+const outline = (machine: MachineView) => machine.spaces.map((space) => [space.spaceId, space.title, space.tabs.map((tab) => [tab.tabId, tab.title])]);
+const spaces = (shown: MachineView[], name: string | null): SpaceView[] => (shown.find((machine) => machine.machine === name) ?? { spaces: [] }).spaces;
 
-test('with a project open, a tab shows when one of its terminals is in it, and other machines stay out', () => {
-	const shown = groups([PROJECT]);
-	assert.deepEqual(keys(shown), ['tab::spA:tbA', 'tab::spA:tbB', 'labelled::spZ\u0000tbZ', 'loose:']);
+test('the list is machines, their spaces, and the tabs of each', () => {
+	const shown = machines([PROJECT]);
 	assert.deepEqual(
-		shown.map((group) => group.machine),
-		[null, null, null, null],
+		shown.map((machine) => [machine.machine, machine.title, machine.connected]),
+		[[null, 'This computer', true]],
+		'other machines stay out while a project is open',
 	);
+	assert.deepEqual(outline(shown[0]), [
+		['spA', 'app', [['tbA', '1'], ['tbB', 'build']]],
+		['spB', 'docs', [['tbD', '1']]],
+		['spC', 'notes', [['tbE', '1']]],
+	]);
+	assert.deepEqual(shown[0].spaces.map((space) => space.dot), ['working', 'none', 'none'], "a space shows its tabs' most urgent status");
 });
 
-test('the tab thumbnail follows the document, names come from the labels, a helper sits under its agent', () => {
-	const group = tab(groups([PROJECT]), 'tab::spA:tbA');
-	assert.equal(group.title, 'app / 1');
-	assert.equal(group.dot, 'working');
+test('a tab is its thumbnail, named by the labels when nobody named it; helpers sit under it', () => {
+	const first = spaces(machines([PROJECT]), null)[0].tabs[0];
+	assert.equal(first.title, '1');
+	assert.equal(first.dot, 'working');
 	assert.deepEqual(
-		group.panes.map((pane) => [pane.address, pane.label, pane.sub, pane.dot, pane.open, pane.y, pane.h]),
+		first.panes.map((pane) => [pane.address, pane.paneId, pane.label, pane.sub, pane.dot, pane.open, pane.x, pane.w]),
 		[
-			['t2', 'review', 'app', 'working', false, 0, 0.5],
-			['t3', 'src', 'bash', 'none', true, 0.5, 0.5],
+			['t2', 'p-t2', 'review', 'app', 'working', false, 0, 0.5],
+			['t3', 'p-t3', 'src', 'bash', 'none', true, 0.5, 0.5],
 		],
+		'a tab\u{2019}s arrangement is drawn: the two panes side by side',
 	);
-	assert.deepEqual(
-		group.rows.map((row) => [row.address, row.row, row.machine]),
-		[['t10', 'app / bash', null]],
-		'a line under a tab reads "folder / name"; the heading above already names the machine',
-	);
-	assert.match(group.panes[0].tooltip, /t2\nreview\nworking\nReading src\nclaude\napp \/ 1\nC:\\Users\\me\\Projects\\app$/);
+	assert.deepEqual(first.rows.map((row) => row.address), ['t10']);
+	assert.match(first.panes[0].tooltip, /t2\nreview\nworking\nReading src\nclaude\napp \/ 1\nC:\\Users\\me\\Projects\\app$/);
 });
 
 test('a tab whose terminals left the project is still listed while its space is the project', () => {
-	const group = tab(groups([PROJECT]), 'tab::spA:tbB');
+	const second = spaces(machines([PROJECT]), null)[0].tabs[1];
+	assert.deepEqual(second.panes.map((pane) => pane.address), ['t8']);
+	assert.deepEqual(machines(['C:\\Users\\me\\Projects\\other']).flatMap((machine) => machine.spaces), []);
+});
+
+test('terminals in no space are lines of their machine, the labelled ones first', () => {
+	const shown = machines([PROJECT]);
 	assert.deepEqual(
-		group.panes.map((pane) => pane.address),
-		['t8'],
-	);
-	assert.deepEqual(
-		groups(['C:\\Users\\me\\Projects\\other']).map((candidate) => candidate.key),
-		[],
+		shown[0].rows.map((row) => [row.address, row.row, row.dot]),
+		[
+			['t11', 'app / codex', 'done'],
+			['t13', 'app / export', 'done'],
+		],
+		'a line reads "folder / name"; the machine above already says which machine it is on',
 	);
 });
 
-test('without a project every terminal is listed: tabs by machine, then the rest', () => {
-	const shown = groups([]);
-	assert.deepEqual(keys(shown), ['tab::spA:tbA', 'tab::spA:tbB', 'tab:smdsbz-gateway-sh:spe4fe5049dcd26f872b32bd45b340e496:tbd50afc61b7ffb3bf1491e9016a102aaa', 'labelled::spZ\u0000tbZ', 'loose:', 'loose:smdsbz-gateway-sh']);
-	const remote = tab(shown, 'tab:smdsbz-gateway-sh:spe4fe5049dcd26f872b32bd45b340e496:tbd50afc61b7ffb3bf1491e9016a102aaa');
-	assert.equal(remote.title, 'warmup-round / 1');
-	assert.equal(remote.machine, 'smdsbz-gateway-sh');
+test('without a project every machine is a group: this one first, then the added ones', () => {
+	const shown = machines([]);
 	assert.deepEqual(
-		remote.panes.map((pane) => [pane.address, pane.label, pane.sub, Math.round(pane.x * 100), Math.round(pane.y * 100)]),
+		shown.map((machine) => [machine.machine, machine.title]),
 		[
-			['smdsbz-gateway-sh/t4', 'root', 'bash', 0, 0],
-			['smdsbz-gateway-sh/t5', 'leetcode', 'bash', 57, 0],
-			['smdsbz-gateway-sh/t6', 'leetcode', 'bash', 57, 57],
+			[null, 'This computer'],
+			['build-box', 'build-box'],
 		],
 	);
-	const loose = shown.find((candidate): candidate is ListGroupView => candidate.key === 'loose:');
 	assert.deepEqual(
-		loose?.rows.map((row) => [row.address, row.row, row.dot, row.machine]),
+		shown[0].rows.map((row) => [row.address, row.row]),
 		[
-			['t13', 'app / materialize', 'done', null],
-			['t9', '~ / bash', 'none', null],
+			['t11', 'app / codex'],
+			['t13', 'app / export'],
+			['t9', '~ / bash'],
 		],
-		'this machine\'s loose terminals read "folder / name" and carry no machine, like a local tab heading',
 	);
-	const remoteLoose = shown.find((candidate): candidate is ListGroupView => candidate.key === 'loose:smdsbz-gateway-sh');
+	const remote = shown[1];
+	assert.equal(remote.connected, true);
+	assert.deepEqual(outline(remote), [[SPLIT_DOC.spaces[0].id, 'api-server', [[SPLIT_DOC.spaces[0].tabs[0].id, '1']]]]);
 	assert.deepEqual(
-		[remoteLoose?.title, remoteLoose?.rows.map((row) => [row.address, row.row, row.machine])],
-		['', [['smdsbz-gateway-sh/t9', 'x / builder', 'smdsbz-gateway-sh']]],
-		'loose terminals have no heading; a line on another machine names that machine on its right',
+		remote.spaces[0].tabs[0].panes.map((pane) => [pane.address, pane.label, pane.sub, Math.round(pane.x * 100), Math.round(pane.y * 100)]),
+		[
+			['build-box/t4', 'shell', 'api-server', 0, 0],
+			['build-box/t5', 'watch', 'api-server', 57, 0],
+			['build-box/t6', 'psql', 'api-server', 57, 57],
+		],
 	);
 	assert.deepEqual(
-		(shown.find((candidate) => candidate.key === 'labelled::spZ\u0000tbZ') as ListGroupView).rows.map((row) => [row.address, row.row, row.machine]),
-		[['t11', 'app / codex', null]],
+		remote.rows.map((row) => [row.address, row.row]),
+		[['build-box/t9', 'x / builder']],
 	);
 });
 
-test('without the layout document, tabs are groups named by their labels, and helpers follow their agent', () => {
-	const shown = groups([], NO_DOCS);
-	assert.ok(shown.every((group) => group.kind === 'list'));
+test('without the layout document every terminal is a line of its machine', () => {
+	const shown = machines([], NO_DOCS);
 	assert.deepEqual(
-		shown.map((group) => [group.title, group.machine, (group as ListGroupView).rows.map((row) => row.address)]),
+		shown.map((machine) => [machine.title, machine.spaces.length, machine.rows.map((row) => row.address)]),
 		[
-			['app / 1', null, ['t2', 't3', 't10']],
-			['app / build', null, ['t8']],
-			['z / 2', null, ['t11']],
-			['', null, ['t13', 't9']],
-			['warmup-round / 1', 'smdsbz-gateway-sh', ['smdsbz-gateway-sh/t4', 'smdsbz-gateway-sh/t5', 'smdsbz-gateway-sh/t6']],
-			['', 'smdsbz-gateway-sh', ['smdsbz-gateway-sh/t9']],
+			['This computer', 0, ['t2', 't3', 't10', 't8', 't14', 't15', 't11', 't13', 't9']],
+			['build-box', 0, ['build-box/t4', 'build-box/t5', 'build-box/t6', 'build-box/t9']],
 		],
+		'terminals that say which tab they are in stay together',
+	);
+});
+
+test('a machine with nothing to show is listed only where a space could be started on it', () => {
+	const one = (overrides: Partial<{ connected: boolean; machines: MachineInfo[] }> = {}, folders: string[] = []) =>
+		buildMachines({
+			terminals: [terminal('t13', IN_PROJECT)],
+			layoutDocs: NO_DOCS,
+			machines: overrides.machines ?? BUILD_BOX,
+			connected: overrides.connected ?? true,
+			folders: folders.map((path) => ({ path, real: path })),
+			caseMode: 'insensitive',
+			open: new Set<string>(),
+			home: 'C:\\Users\\me',
+		});
+	const shape = (shown: MachineView[]) => shown.map((machine) => [machine.machine, machine.connected, machine.spaces.length, machine.rows.length]);
+	assert.deepEqual(
+		shape(one()),
+		[
+			[null, true, 0, 1],
+			['build-box', true, 0, 0],
+		],
+		'a connected machine is there to start a space on',
+	);
+	assert.deepEqual(
+		shape(one({ machines: [{ name: 'build-box', connected: false, temporary: false }] })),
+		[[null, true, 0, 1]],
+		'a machine that is away is not',
+	);
+	assert.deepEqual(
+		shape(one({}, [PROJECT])),
+		[[null, true, 0, 1]],
+		'with a project open, only this machine\u{2019}s spaces would be listed',
+	);
+	assert.deepEqual(shape(one({ machines: [{ name: 'sandbox', connected: true, temporary: true }] })), [[null, true, 0, 1]], 'nor one added for a single task');
+	assert.deepEqual(machines([PROJECT], DOCS, { connected: false }), [], 'nothing is listed before hc answers');
+	assert.deepEqual(
+		machines([], NO_DOCS, { machines: [] }).map((machine) => [machine.machine, machine.connected]),
+		[
+			[null, true],
+			['build-box', false],
+		],
+		'a machine no listing names, but a terminal does, is still a group',
 	);
 });
