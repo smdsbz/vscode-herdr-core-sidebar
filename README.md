@@ -125,6 +125,8 @@ Press `F5` to launch an Extension Development Host. The extension talks to hc th
 
 To build a VSIX, run `npx @vscode/vsce package`.
 
+Releases go to the VS Code Marketplace through [a workflow](.github/workflows/publish.yml). It runs when a tag named after the version, such as `v0.0.1`, is pushed: the tests run first, then the extension is published by trusted publishing, which stores no token in the repository.
+
 ## License
 
 [MIT](LICENSE). This is an independent client of herdr-core, not part of the herdr-core project.
