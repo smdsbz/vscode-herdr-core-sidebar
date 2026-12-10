@@ -72,7 +72,6 @@ function syncChildren(parent: HTMLElement, items: readonly Item[]): void {
 }
 
 function render(state: ViewState): void {
-	closeMenu();
 	const line = (text: string, className?: string) => el('div', className, text);
 	const nodes: HTMLElement[] = [];
 	nodes.push(line(state.scope ? `Project: ${state.scope}` : 'All terminals', 'scope'));
@@ -102,6 +101,9 @@ function render(state: ViewState): void {
 			notice.textContent = text;
 		}
 		list.append(notice);
+	}
+	if (menuOn) {
+		afterRedraw();
 	}
 }
 
@@ -258,7 +260,10 @@ interface Entry {
 	message: FromWebviewMessage;
 }
 
-let menuOrigin: HTMLElement | null = null;
+/** The terminal an open menu is about, and where on it the menu was opened. */
+let menuOn: { address: string; dx: number; dy: number } | null = null;
+/** Set right after a redraw, until the browser has finished with it: a scroll meanwhile is its own, not the user's. */
+let settling = false;
 
 list.addEventListener('contextmenu', (event) => {
 	const hit = event.target instanceof Element ? event.target : null;
@@ -278,8 +283,7 @@ list.addEventListener('contextmenu', (event) => {
 	// A pane can be split only when the layout says which tab of which space holds it.
 	const place: Place | null = paneId && tabId && spaceId ? { machine: tabNode?.dataset.machine || null, spaceId, tabId } : null;
 	openMenu(
-		event.clientX,
-		event.clientY,
+		event,
 		place
 			? [
 					{ label: 'Split Right', icon: 'split-horizontal', message: { type: 'split', place, paneId, direction: 'right' } },
@@ -288,10 +292,13 @@ list.addEventListener('contextmenu', (event) => {
 				]
 			: [remove],
 		target,
+		address,
 	);
 });
 
-function openMenu(x: number, y: number, entries: readonly Entry[], origin: HTMLElement): void {
+function openMenu(event: MouseEvent, entries: readonly Entry[], origin: HTMLElement, address: string): void {
+	const rect = origin.getBoundingClientRect();
+	menuOn = { address, dx: event.clientX - rect.left, dy: event.clientY - rect.top };
 	menu.replaceChildren(
 		...entries.map((entry) => {
 			const node = el('button', 'menu-item');
@@ -299,44 +306,84 @@ function openMenu(x: number, y: number, entries: readonly Entry[], origin: HTMLE
 			node.setAttribute('role', 'menuitem');
 			node.append(iconOf(entry.icon), el('span', undefined, entry.label));
 			node.addEventListener('click', () => {
-				menu.hidden = true;
-				menuOrigin = null;
+				hideMenu();
 				post(entry.message);
 			});
 			return node;
 		}),
 	);
-	menuOrigin = origin;
 	menu.hidden = false;
-	menu.style.left = `${Math.max(0, Math.min(x, window.innerWidth - menu.offsetWidth - 4))}px`;
-	menu.style.top = `${Math.max(0, Math.min(y, window.innerHeight - menu.offsetHeight - 4))}px`;
+	placeMenu();
 	(menu.querySelector('.menu-item') as HTMLElement | null)?.focus();
 }
 
-function closeMenu(): void {
-	if (menu.hidden) {
+/** Looked up by address, not kept as an element: a redraw makes new ones. */
+function terminalNode(address: string): HTMLElement | null {
+	return list.querySelector<HTMLElement>(`[data-address="${CSS.escape(address)}"]`);
+}
+
+/** Puts the open menu where it was opened on its terminal; ends it when that is gone or out of view. */
+function placeMenu(): void {
+	const on = menuOn;
+	if (!on) {
 		return;
 	}
+	const rect = terminalNode(on.address)?.getBoundingClientRect();
+	if (!rect || rect.bottom < 0 || rect.top > window.innerHeight) {
+		hideMenu();
+		return;
+	}
+	menu.style.left = `${Math.max(0, Math.min(rect.left + on.dx, window.innerWidth - menu.offsetWidth - 4))}px`;
+	menu.style.top = `${Math.max(0, Math.min(rect.top + on.dy, window.innerHeight - menu.offsetHeight - 4))}px`;
+}
+
+/** The browser can still scroll the list after a redraw (one scrolled to its end is pulled back when it got shorter). */
+function afterRedraw(): void {
+	settling = true;
+	requestAnimationFrame(() => {
+		// Placing it before that scroll would show it moved for a frame.
+		if (window.scrollY === 0) {
+			placeMenu();
+		}
+		requestAnimationFrame(() => {
+			settling = false;
+			placeMenu();
+		});
+	});
+}
+
+function hideMenu(): void {
 	menu.hidden = true;
-	const origin = menuOrigin;
-	menuOrigin = null;
-	origin?.focus();
+	menuOn = null;
+}
+
+/** Escape: the menu ends, and the terminal it was about has the focus again. */
+function closeMenu(): void {
+	if (!menuOn) {
+		return;
+	}
+	const { address } = menuOn;
+	hideMenu();
+	terminalNode(address)?.focus();
 }
 
 document.addEventListener('pointerdown', (event) => {
-	if (!menu.hidden && event.target instanceof Node && !menu.contains(event.target)) {
-		menu.hidden = true;
-		menuOrigin = null;
+	if (menuOn && event.target instanceof Node && !menu.contains(event.target)) {
+		hideMenu();
 	}
 });
 document.addEventListener('keydown', (event) => {
-	if (event.key === 'Escape' && !menu.hidden) {
+	if (event.key === 'Escape' && menuOn) {
 		event.preventDefault();
 		closeMenu();
 	}
 });
 window.addEventListener('resize', closeMenu);
-document.addEventListener('scroll', closeMenu, true);
+document.addEventListener('scroll', () => {
+	if (menuOn && !settling) {
+		hideMenu();
+	}
+}, true);
 
 window.addEventListener('message', (event: MessageEvent<ToWebviewMessage>) => {
 	const message = event.data;
