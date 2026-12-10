@@ -1,4 +1,6 @@
 .vscode/**
+.vscode-test/**
+.vscode-test.mjs
 .github/**
 .qoder/**
 src/**

@@ -3,6 +3,7 @@ import { LayoutEditor } from './hc/editor';
 import { HcWatcher } from './hc/watch';
 import { terminalDisplay } from './terminal/display';
 import { TerminalManager } from './terminal/manager';
+import { TerminalNotifier } from './terminal/notifier';
 import type { ThemeFacts } from './view/protocol';
 import { TerminalsView, VIEW_ID } from './view/provider';
 
@@ -13,6 +14,7 @@ export function activate(context: vscode.ExtensionContext): void {
 	const display = () => terminalDisplay(theme.facts);
 	const watcher = new HcWatcher(log);
 	const manager = new TerminalManager(watcher, display);
+	const notifier = new TerminalNotifier(watcher, manager);
 	const editor = new LayoutEditor(watcher, display, log);
 	const view = new TerminalsView(context.extensionUri, watcher, manager, editor, theme, log);
 
@@ -20,8 +22,11 @@ export function activate(context: vscode.ExtensionContext): void {
 		output,
 		watcher,
 		manager,
+		notifier,
 		vscode.window.registerWebviewViewProvider(VIEW_ID, view),
 		vscode.commands.registerCommand('herdr-core-sidebar.refresh', () => watcher.refresh()),
+		// What clicking a row does, by address. Not in the Command Palette: it takes the address.
+		vscode.commands.registerCommand('herdr-core-sidebar.openTerminal', (address: string) => manager.open(address)),
 		watcher.onDidChange(() => view.schedule()),
 		watcher.onDidChangeState(() => view.schedule()),
 		vscode.workspace.onDidChangeWorkspaceFolders(() => view.schedule()),

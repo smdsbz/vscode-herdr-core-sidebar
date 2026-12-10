@@ -42,11 +42,14 @@ export class HcWatcher {
 	private readonly changeEmitter = new vscode.EventEmitter<void>();
 	private readonly stateEmitter = new vscode.EventEmitter<WatchState>();
 	private readonly eventEmitter = new vscode.EventEmitter<EventParams>();
+	private readonly replaceEmitter = new vscode.EventEmitter<void>();
 	private readonly sessions = new Set<Reattacheable>();
 
 	readonly onDidChange = this.changeEmitter.event;
 	readonly onDidChangeState = this.stateEmitter.event;
 	readonly onTerminalEvent = this.eventEmitter.event;
+	/** The terminal table was replaced by a fresh snapshot: nothing observed before it is current. */
+	readonly onDidReplaceTerminals = this.replaceEmitter.event;
 
 	private connection: HcConnection | null = null;
 	private events: { stream: HcStream | null; line: Buffer; owed: number } | null = null;
@@ -92,6 +95,7 @@ export class HcWatcher {
 		this.changeEmitter.dispose();
 		this.stateEmitter.dispose();
 		this.eventEmitter.dispose();
+		this.replaceEmitter.dispose();
 	}
 
 	/** Opens an attach stream on the live connection; rejects while there is none. */
@@ -222,6 +226,7 @@ export class HcWatcher {
 		});
 		entry.stream = stream;
 		this.store.replace(result.terminals ?? []);
+		this.replaceEmitter.fire();
 		this.flushCredit(entry);
 	}
 
@@ -267,6 +272,7 @@ export class HcWatcher {
 		if (message.method === 'missed') {
 			// We fell behind: take the fresh table, and reread layouts changed meanwhile.
 			this.store.replace(isRecord(params) && Array.isArray(params.terminals) ? (params.terminals as Terminal[]) : []);
+			this.replaceEmitter.fire();
 			void this.fetchDocs(['', ...this.connected]);
 			this.changeEmitter.fire();
 			return;

@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import type { Display } from '../hc/connection';
-import { agentOf } from '../hc/types';
+import { terminalLabel } from '../hc/types';
 import type { HcWatcher } from '../hc/watch';
 import { HcTerminalPty } from './pty';
 
@@ -13,12 +13,21 @@ interface Session {
 export class TerminalManager implements vscode.Disposable {
 	private readonly sessions = new Map<string, Session>();
 	private readonly disposables: vscode.Disposable[];
+	private readonly attachEmitter = new vscode.EventEmitter<string>();
+	private readonly detachEmitter = new vscode.EventEmitter<string>();
+
+	/** A VS Code terminal was attached to a core terminal. */
+	readonly onDidAttach = this.attachEmitter.event;
+	/** The VS Code terminal of a core terminal closed. */
+	readonly onDidDetach = this.detachEmitter.event;
 
 	constructor(
 		private readonly watcher: HcWatcher,
 		private readonly display: () => Display,
 	) {
 		this.disposables = [
+			this.attachEmitter,
+			this.detachEmitter,
 			vscode.window.onDidCloseTerminal((terminal) => this.forget(terminal)),
 			vscode.window.onDidChangeActiveTerminal((terminal) => {
 				for (const session of this.sessions.values()) {
@@ -38,9 +47,10 @@ export class TerminalManager implements vscode.Disposable {
 		}
 		const record = this.watcher.store.get(address);
 		const pty = new HcTerminalPty(this.watcher, address, Math.max(0, vscode.workspace.getConfiguration('herdr-core-sidebar').get<number>('historyLines', 1000)), this.display);
-		const label = record?.name || (record ? agentOf(record) : '') || address;
+		const label = terminalLabel(record, address);
 		const terminal = vscode.window.createTerminal({ name: `${label} (${address})`, pty });
 		this.sessions.set(address, { terminal, pty });
+		this.attachEmitter.fire(address);
 		terminal.show();
 		this.watcher.changed();
 	}
@@ -73,6 +83,7 @@ export class TerminalManager implements vscode.Disposable {
 		for (const [address, session] of this.sessions) {
 			if (session.terminal === terminal) {
 				this.sessions.delete(address);
+				this.detachEmitter.fire(address);
 				this.watcher.changed();
 			}
 		}

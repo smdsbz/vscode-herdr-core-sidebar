@@ -1,0 +1,188 @@
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join } from 'node:path';
+import * as vscode from 'vscode';
+import { resolveHc } from '../../hc/executable';
+import type { Terminal } from '../../hc/types';
+
+/** An hc core of this run's own, so that nothing here touches the core the person uses. */
+const SESSION = 'herdr-core-sidebar-tests';
+
+const SH = process.platform === 'win32' ? 'C:\\Program Files\\Git\\bin\\sh.exe' : 'sh';
+
+/** A stand-in for an agent: it reports, as OSC 7501, what is written to its control file. */
+const AGENT = [
+	'ctrl="$1"',
+	'last=""',
+	'while true; do',
+	'\tcur="$(cat "$ctrl" 2>/dev/null)"',
+	'\tif [ -n "$cur" ] && [ "$cur" != "$last" ]; then',
+	'\t\tlast="$cur"',
+	'\t\tstate="${cur%%|*}"',
+	'\t\tmsg="${cur#*|}"',
+	'\t\treport="state=$state:app=fake-agent"',
+	'\t\tif [ "$msg" != "$cur" ] && [ -n "$msg" ]; then',
+	'\t\t\treport="$report:msg=$(printf \'%s\' "$msg" | base64 | tr -d \'\\n\')"',
+	'\t\tfi',
+	'\t\tprintf \'\\033]7501;%s\\033\\\\\' "$report"',
+	'\tfi',
+	'\tsleep 0.3',
+	'done',
+	'',
+].join('\n');
+
+export const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+export async function until(check: () => boolean | Promise<boolean>, what: string, timeout = 15000): Promise<void> {
+	const end = Date.now() + timeout;
+	while (Date.now() < end) {
+		if (await check()) {
+			return;
+		}
+		await sleep(100);
+	}
+	throw new Error(`timed out waiting for ${what}`);
+}
+
+export type Status = 'working' | 'blocked' | 'error' | 'done' | 'idle';
+
+/** What a stand-in agent is told to report: a status, and what it says with it. */
+export type Report = Status | `${Status}|${string}`;
+
+/** Stand-in agents in an hc core of this run's own, told what to report through files. */
+export class Agents {
+	readonly address: Record<string, string> = {};
+
+	private readonly names: string[];
+
+	private constructor(
+		private readonly hc: string,
+		private readonly dir: string,
+		names: string[],
+	) {
+		this.names = names;
+	}
+
+	/** A stand-in agent by each name, reporting what it is given. */
+	static async start(reports: Record<string, Report>): Promise<Agents> {
+		// .vscode-test.mjs sets this: without it, every `hc` here would talk to the person's own core.
+		if (process.env.HC_SESSION !== SESSION) {
+			throw new Error(`HC_SESSION is not ${SESSION}: the tests would talk to the core the person uses`);
+		}
+		const agents = new Agents(await resolveHc(undefined), mkdtempSync(join(tmpdir(), 'herdr-core-sidebar-tests-')), Object.keys(reports));
+		await agents.reset();
+		const script = join(agents.dir, 'fake-agent.sh');
+		writeFileSync(script, AGENT);
+		for (const [name, report] of Object.entries(reports)) {
+			agents.say(name, report);
+			agents.hcRun(['run', '--bg', '--name', name, '--', SH, script, agents.controlOf(name)]);
+		}
+		await until(() => agents.list(), 'the agents to be listed');
+		return agents;
+	}
+
+	/** What an agent reports next. */
+	say(name: string, report: Report): void {
+		const file = this.controlOf(name);
+		writeFileSync(`${file}.tmp`, report);
+		renameSync(`${file}.tmp`, file);
+	}
+
+	kill(name: string): void {
+		this.hcRun(['kill', this.address[name]]);
+	}
+
+	/** Leaves no core and no state of this session behind. */
+	async stop(): Promise<void> {
+		await this.reset();
+		rmSync(this.dir, { recursive: true, force: true });
+	}
+
+	private controlOf(name: string): string {
+		return join(this.dir, `${name}.txt`);
+	}
+
+	private hcRun(args: string[]): string {
+		return execFileSync(this.hc, args, { env: { ...process.env, HC_SESSION: SESSION }, encoding: 'utf8' });
+	}
+
+	/** Notes each agent's address; true once every one is listed. */
+	private list(): boolean {
+		const listed = JSON.parse(this.hcRun(['ls'])) as Terminal[] | { terminals: Terminal[] };
+		for (const t of Array.isArray(listed) ? listed : listed.terminals) {
+			if (t.name) {
+				this.address[t.name] = t.address;
+			}
+		}
+		return this.names.every((name) => name in this.address);
+	}
+
+	private async reset(): Promise<void> {
+		try {
+			this.hcRun(['server', 'stop']);
+		} catch {
+			// no core was running
+		}
+		await until(() => {
+			try {
+				return !('pid' in (JSON.parse(this.hcRun(['server', 'status'])) as Record<string, unknown>));
+			} catch {
+				return true; // the core is not reachable any more
+			}
+		}, 'the core to stop', 20000);
+		rmSync(sessionDir(), { recursive: true, force: true });
+	}
+}
+
+function sessionDir(): string {
+	const base = process.platform === 'win32' ? join(process.env.LOCALAPPDATA ?? join(homedir(), 'AppData', 'Local'), 'herdr-core') : join(process.env.XDG_STATE_HOME ?? join(homedir(), '.local', 'state'), 'herdr-core');
+	return join(base, SESSION);
+}
+
+export type ToastKind = 'info' | 'warning' | 'error';
+
+/** A notification the extension asked for, with the buttons it offered. */
+export interface Toast {
+	kind: ToastKind;
+	message: string;
+	buttons: string[];
+}
+
+const KINDS = { info: 'showInformationMessage', warning: 'showWarningMessage', error: 'showErrorMessage' } as const;
+type ShowName = (typeof KINDS)[ToastKind];
+type Show = (message: string, ...buttons: string[]) => Thenable<string | undefined>;
+
+/** The extension's notifications, recorded instead of shown. A test's `vscode` is that of the extension it belongs to. */
+export class Toasts {
+	readonly shown: Toast[] = [];
+	/** What the next notification resolves to, as the button the person chose. */
+	answer: string | ((toast: Toast) => Promise<string | undefined>) | undefined;
+
+	private readonly shows: Record<ShowName, Show>;
+	private readonly before: Partial<Record<ShowName, Show>> = {};
+
+	constructor(window: typeof vscode.window) {
+		this.shows = window as unknown as Record<ShowName, Show>;
+	}
+
+	record(): void {
+		for (const [kind, name] of Object.entries(KINDS) as [ToastKind, ShowName][]) {
+			this.before[name] = this.shows[name];
+			this.shows[name] = (message, ...buttons) => {
+				const toast = { kind, message, buttons };
+				this.shown.push(toast);
+				return Promise.resolve(typeof this.answer === 'function' ? this.answer(toast) : this.answer);
+			};
+		}
+	}
+
+	restore(): void {
+		for (const name of Object.values(KINDS)) {
+			const show = this.before[name];
+			if (show) {
+				this.shows[name] = show;
+			}
+		}
+	}
+}

@@ -96,6 +96,11 @@ export function baseName(p: string): string {
 	return cut < 0 ? trimmed : trimmed.slice(cut + 1);
 }
 
+/** What a terminal is called in VS Code: its name, else the app it reports as or runs, else its address. */
+export function terminalLabel(t: Terminal | undefined, address: string): string {
+	return t?.name || (t ? agentOf(t) : '') || address;
+}
+
 /** `hc`'s status word for a terminal: its own, else live or how it ended. */
 export function statusWord(t: Terminal): string {
 	if (t.state !== 'live') {

@@ -18,6 +18,7 @@ The numbered markers in the picture:
 - **The right terminals for the window.** With a project open you see its terminals; in a remote window you see the remote machine's; with nothing open you see them all.
 - **Always current.** The list follows hc's event stream, so terminals appear, change status and disappear as it happens. If the core restarts, the list and your open terminals reconnect on their own.
 - **Agent status at a glance.** The colored dot next to each terminal, tab and space is the status the program reported to hc (working, done, blocked or error).
+- **Told when an agent needs you.** A terminal that is open in VS Code reports that it is blocked, has failed or is done: a notification says so, with a button that takes you to it.
 
 ## Requirements
 
@@ -98,6 +99,22 @@ A herdr-app tab is listed when one of its terminals is in the workspace, or when
 - **The last viewer to act sets the size.** This is hc's rule for every viewer: when you type in or resize the VS Code terminal, the terminal takes that size everywhere.
 - **Lost terminals.** If hc brings a terminal back after a loss (`hc keep`), the tab reconnects once its replacement shell is ready.
 
+## Notifications
+
+A terminal that is open in VS Code tells you when its agent needs you. When the status it reports to hc changes, a notification appears in the corner of the window:
+
+| The agent is now | You get | The notification reads |
+| --- | --- | --- |
+| `blocked` | A warning | `fix-login (build-box/t5) is blocked: Allow this command?` |
+| `error` | A warning | `fix-login (build-box/t5) reported an error: tests failed` |
+| `done` | An information | `fix-login (build-box/t5) is done: All tests pass` |
+
+It names the terminal as its tab does (the name given in hc, else the program, then its address). After the colon comes what the agent reported to hc; when it said nothing, the notification ends at the status.
+
+- **Only terminals open in VS Code, and only a change.** Terminals that are just listed tell nothing. Nor does a status that stays the same, or one the terminal already had when you opened it. An agent that goes back to work and gets blocked again is news again.
+- **Dismiss** closes the notification, as its × does. **Go to terminal** brings the terminal's tab to the front, or opens the terminal again if that tab was closed. If the terminal is gone from hc by then, a notification says so instead.
+- **They wait while you are elsewhere.** A notification hides itself after 10 seconds (12 for a warning) once VS Code has the focus. While another window has the focus it stays on screen, and once hidden it remains in the Notification Center, behind the bell in the status bar.
+
 ## Remote development
 
 In a remote window the extension runs on the remote machine, so it lists that machine's terminals. `hc` has to be installed there too. If it is not on the remote `PATH` (for example it lives in `~/.local/bin`), set **herdr-core-sidebar.executable** in the remote settings to its full path.
@@ -119,9 +136,12 @@ In a remote window the extension runs on the remote machine, so it lists that ma
 npm install
 npm run compile     # or: npm run watch
 npm test
+npm run test:integration
 ```
 
 Press `F5` to launch an Extension Development Host. The extension talks to hc through `hc connect`, so it shows your own terminals as soon as the view opens.
+
+`npm test` needs no VS Code. `npm run test:integration` runs the tests in `src/test/integration` inside a VS Code of their own, which the first run downloads. They need `hc` installed. They start an hc core of their own and do not touch yours, and they open a VS Code window for a few seconds.
 
 To build a VSIX, run `npx @vscode/vsce package`.
 

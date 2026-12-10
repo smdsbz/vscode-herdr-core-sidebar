@@ -39,11 +39,14 @@
 		"watch": "node esbuild.mjs --watch",
 		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.webview.json",
 		"test": "tsc -p tsconfig.json && node --test \"out/**/*.test.js\"",
+		"test:integration": "npm run compile && tsc -p tsconfig.json && vscode-test",
 		"package": "vsce package"
 	},
 	"devDependencies": {
 		"@types/node": "22.20.7",
 		"@types/vscode": "1.146.0",
+		"@vscode/test-cli": "0.0.16",
+		"@vscode/test-electron": "3.1.0",
 		"@vscode/vsce": "^4.1.1",
 		"esbuild": "0.28.2",
 		"typescript": "5.9.3"
@@ -74,6 +77,11 @@
 				"title": "Refresh",
 				"category": "herdr-core sidebar",
 				"icon": "$(refresh)"
+			},
+			{
+				"command": "herdr-core-sidebar.openTerminal",
+				"title": "Open Terminal",
+				"category": "herdr-core sidebar"
 			}
 		],
 		"menus": {
@@ -88,6 +96,10 @@
 				{
 					"command": "herdr-core-sidebar.refresh",
 					"when": "view == herdr-core-sidebar.terminals"
+				},
+				{
+					"command": "herdr-core-sidebar.openTerminal",
+					"when": "false"
 				}
 			]
 		},

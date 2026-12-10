@@ -21,6 +21,12 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # The integration tests need hc, and on Linux a display for the VS Code they open.
+      - name: Install herdr-core for the integration tests
+        run: |
+          curl -fsSL https://releases.herdr.dev/core/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: xvfb-run -a npm run test:integration
       - name: A pushed tag must name the version it publishes
         if: github.event_name == 'push'
         run: |

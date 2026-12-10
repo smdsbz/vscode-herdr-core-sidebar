@@ -1,0 +1,160 @@
+import assert from 'node:assert/strict';
+import { suite, suiteSetup, suiteTeardown, test } from 'mocha';
+import * as vscode from 'vscode';
+import { terminalDisplay } from '../../terminal/display';
+import { TerminalManager } from '../../terminal/manager';
+import { TerminalNotifier } from '../../terminal/notifier';
+import { HcWatcher } from '../../hc/watch';
+import { Agents, sleep, Toasts, until } from './harness';
+
+const DISMISS = 'Dismiss';
+const GO_TO_TERMINAL = 'Go to terminal';
+
+suite('herdr-core sidebar', () => {
+	let agents: Agents;
+	const toasts = new Toasts(vscode.window);
+	/** The VS Code terminals attached to the agent of that name: their tab is "name (address)". */
+	const attached = (name: string): vscode.Terminal[] => vscode.window.terminals.filter((terminal) => terminal.name.startsWith(`${name} (`));
+	/** Whether the terminal of that name is the one in front. */
+	const inFront = (name: string): boolean => vscode.window.activeTerminal?.name.startsWith(`${name} (`) === true;
+
+	suiteSetup(function () {
+		this.timeout(60000);
+		toasts.record();
+		return Agents.start({ alpha: 'working', beta: 'blocked|Need your approval', gamma: 'working' }).then((started) => {
+			agents = started;
+		});
+	});
+
+	suiteTeardown(function () {
+		this.timeout(60000);
+		for (const terminal of vscode.window.terminals) {
+			terminal.dispose();
+		}
+		toasts.restore();
+		return agents.stop();
+	});
+
+	suite('a terminal the test attaches with the extension\'s own parts', () => {
+		let watcher: HcWatcher;
+		let manager: TerminalManager;
+		let notifier: TerminalNotifier;
+		const word = (name: string): string | undefined => watcher.store.get(agents.address[name])?.status?.state;
+
+		suiteSetup(() => {
+			watcher = new HcWatcher(() => {});
+			manager = new TerminalManager(watcher, () => terminalDisplay({ fg: null, bg: null, cursor: null }));
+			notifier = new TerminalNotifier(watcher, manager);
+			watcher.start();
+			return until(() => watcher.state.kind === 'ready', 'the core');
+		});
+
+		suiteTeardown(() => {
+			notifier.dispose();
+			for (const terminal of vscode.window.terminals) {
+				terminal.dispose();
+			}
+			manager.dispose();
+			watcher.dispose();
+		});
+
+		test('is told when its agent is blocked; one blocked already when attached is not', async () => {
+			manager.open(agents.address.alpha);
+			await until(() => attached('alpha').length === 1, 'alpha as a VS Code terminal');
+			manager.open(agents.address.beta);
+			await until(() => attached('beta').length === 1, 'beta as a VS Code terminal');
+			await sleep(600);
+			assert.deepEqual(toasts.shown, []);
+			agents.say('alpha', 'blocked|Allow this command?');
+			await until(() => toasts.shown.length === 1, 'a notification');
+			assert.deepEqual(toasts.shown[0], { kind: 'warning', message: `alpha (${agents.address.alpha}) is blocked: Allow this command?`, buttons: [DISMISS, GO_TO_TERMINAL] });
+			toasts.shown.length = 0;
+		});
+
+		test('is told nothing more for the same state, and an agent attached by nobody is told nothing', async () => {
+			attached('beta')[0].dispose();
+			await until(() => attached('beta').length === 0, 'beta to be closed');
+			await sleep(400);
+			agents.say('alpha', 'blocked|Another one');
+			agents.say('beta', 'done|Finished the build');
+			await sleep(1500);
+			assert.deepEqual(toasts.shown, []);
+		});
+
+		test('has its tab brought to the front by Go to terminal', async () => {
+			manager.open(agents.address.beta);
+			await until(() => inFront('beta'), 'beta in front');
+			agents.say('alpha', 'working');
+			await until(() => word('alpha') === 'working', 'alpha working');
+			toasts.answer = GO_TO_TERMINAL;
+			agents.say('alpha', 'blocked|Second attempt');
+			await until(() => inFront('alpha'), 'alpha in front');
+			assert.equal(attached('alpha').length, 1);
+			toasts.shown.length = 0;
+		});
+
+		test('is opened again by Go to terminal once its tab was closed', async () => {
+			agents.say('alpha', 'working');
+			await until(() => word('alpha') === 'working', 'alpha working');
+			let choose: ((button: string) => void) | undefined;
+			toasts.answer = () => new Promise<string | undefined>((resolve) => (choose = resolve));
+			agents.say('alpha', 'blocked|After a pause');
+			await until(() => toasts.shown.length === 1, 'the notification');
+			toasts.shown.length = 0;
+			attached('alpha')[0].dispose();
+			await until(() => attached('alpha').length === 0, 'alpha to be closed');
+			await sleep(400);
+			choose?.(GO_TO_TERMINAL);
+			await until(() => attached('alpha').length === 1 && inFront('alpha'), 'alpha opened again');
+		});
+
+		test('is gone from hc when Go to terminal is chosen: that is told, and nothing is opened', async () => {
+			agents.say('alpha', 'working');
+			await until(() => word('alpha') === 'working', 'alpha working');
+			let choose: ((button: string) => void) | undefined;
+			toasts.answer = () => new Promise<string | undefined>((resolve) => (choose = resolve));
+			agents.say('alpha', 'done|All good');
+			await until(() => toasts.shown.length === 1, 'the notification');
+			assert.deepEqual(toasts.shown[0], { kind: 'info', message: `alpha (${agents.address.alpha}) is done: All good`, buttons: [DISMISS, GO_TO_TERMINAL] });
+			toasts.shown.length = 0;
+			agents.kill('alpha');
+			await until(() => watcher.store.get(agents.address.alpha)?.state === 'finished', 'alpha to be ended');
+			await until(() => attached('alpha').length === 0, 'its tab to be gone');
+			choose?.(GO_TO_TERMINAL);
+			await until(() => toasts.shown.length === 1, 'the error');
+			assert.deepEqual(toasts.shown[0], { kind: 'error', message: `Could not open alpha (${agents.address.alpha}): the terminal no longer exists.`, buttons: [] });
+			assert.equal(attached('alpha').length, 0);
+			toasts.answer = undefined;
+		});
+	});
+
+	suite('the extension as VS Code runs it', () => {
+		// Before the extension is connected, the terminal the command opens is named by the address alone.
+		async function open(name: string): Promise<void> {
+			const address = agents.address[name];
+			for (let attempt = 0; attempt < 60 && attached(name).length === 0; attempt++) {
+				await vscode.commands.executeCommand('herdr-core-sidebar.openTerminal', address);
+				for (const terminal of vscode.window.terminals.filter((candidate) => candidate.name.startsWith(`${address} (`))) {
+					terminal.dispose();
+				}
+				await sleep(250);
+			}
+			assert.equal(attached(name).length, 1, `${name} as a VS Code terminal`);
+		}
+
+		test('the command that a click on a row calls attaches the terminal; it is told, and Go to terminal brings it to the front', async () => {
+			await open('gamma');
+			await open('beta');
+			await until(() => inFront('beta'), 'beta in front');
+			toasts.shown.length = 0;
+			let choose: ((button: string) => void) | undefined;
+			toasts.answer = () => new Promise<string | undefined>((resolve) => (choose = resolve));
+			agents.say('gamma', 'blocked|Allow this command?');
+			await until(() => toasts.shown.length === 1, 'the notification');
+			assert.deepEqual(toasts.shown[0], { kind: 'warning', message: `gamma (${agents.address.gamma}) is blocked: Allow this command?`, buttons: [DISMISS, GO_TO_TERMINAL] });
+			choose?.(GO_TO_TERMINAL);
+			await until(() => inFront('gamma'), 'gamma in front');
+			toasts.answer = undefined;
+		});
+	});
+});
