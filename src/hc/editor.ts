@@ -68,8 +68,8 @@ export class LayoutEditor {
 		}
 	}
 
-	/** A tab with one terminal, added last in its space. */
-	async createTab(place: Place): Promise<void> {
+	/** A tab with one terminal, added last in its space; no name leaves it called by its number. */
+	async createTab(place: Place, name: string): Promise<void> {
 		if (!place.spaceId) {
 			throw new Error('the layout gives this space no id');
 		}
@@ -86,7 +86,7 @@ export class LayoutEditor {
 				if (!current) {
 					throw new Error('the space is gone');
 				}
-				addTab(current, newTab(tabId, '', paneId, local(launched.address, place.machine)));
+				addTab(current, newTab(tabId, name, paneId, local(launched.address, place.machine)));
 			});
 			await this.writeWhere(place.machine);
 		} catch (error) {

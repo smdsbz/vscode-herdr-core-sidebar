@@ -6,7 +6,11 @@ import { terminalDisplay } from '../../terminal/display';
 import { TerminalManager } from '../../terminal/manager';
 import { TerminalNotifier } from '../../terminal/notifier';
 import { HcWatcher } from '../../hc/watch';
-import { SEEN_LABEL, statusDot, type Dot, type Terminal } from '../../hc/types';
+import { findSpace, spacesOf, tabsOf, terminalsOf } from '../../hc/document';
+import { LayoutEditor, type Place } from '../../hc/editor';
+import { tabName } from '../../hc/names';
+import { isRecord, SEEN_LABEL, statusDot, WHERE_LABEL, type Dot, type JsonRecord, type Terminal } from '../../hc/types';
+import { SidebarActions } from '../../view/actions';
 import { Agents, sleep, Toasts, until } from './harness';
 
 const DISMISS = 'Dismiss';
@@ -277,6 +281,82 @@ suite('herdr-core sidebar', () => {
 				itsManager.dispose();
 				fresh.dispose();
 			}
+		});
+	});
+
+	suite('a new tab', () => {
+		const FOLDER = tmpdir();
+		type Ask = (options: vscode.InputBoxOptions) => Thenable<string | undefined>;
+		const window = vscode.window as unknown as { showInputBox: Ask };
+		let ask: Ask;
+		let watcher: HcWatcher;
+		let actions: SidebarActions;
+		let place: Place;
+		/** What the person answers when asked for the tab's name. */
+		let answer: string | undefined;
+		/** The title of each question asked so far. */
+		const asked: string[] = [];
+		const space = (): JsonRecord | null => {
+			const doc = watcher.layoutDocs.get('');
+			return isRecord(doc) ? findSpace(doc, place.spaceId as string) : null;
+		};
+		/** What each tab of the space is called in the list. */
+		const called = (): string[] => {
+			const current = space();
+			return current ? tabsOf(current).map((tab, index) => tabName(tab, [], index)) : [];
+		};
+
+		suiteSetup(async function () {
+			this.timeout(60000);
+			ask = window.showInputBox;
+			window.showInputBox = (options) => {
+				asked.push(options.title ?? '');
+				return Promise.resolve(answer);
+			};
+			watcher = new HcWatcher(() => {});
+			const editor = new LayoutEditor(watcher, () => terminalDisplay({ fg: null, bg: null, cursor: null }), () => {});
+			actions = new SidebarActions(editor, watcher.layoutDocs, () => null);
+			watcher.start();
+			await until(() => watcher.state.kind === 'ready', 'the core');
+			await editor.createSpace({ machine: null, name: 'api', folder: FOLDER });
+			const made = spacesOf(watcher.layoutDocs.get('')).find((candidate) => candidate.name === 'api');
+			assert.ok(made, 'the space to be made');
+			place = { machine: null, spaceId: String(made.id) };
+		});
+
+		suiteTeardown(() => {
+			window.showInputBox = ask;
+			watcher.dispose();
+		});
+
+		/** As the New Tab button asks, through the sidebar's own actions; nothing is told when all goes well. */
+		async function newTab(): Promise<void> {
+			const told = toasts.shown.length;
+			await actions.run({ type: 'newTab', place });
+			assert.deepEqual(toasts.shown.slice(told), []);
+		}
+
+		test('is asked its name first, and is not made when nothing is answered', async () => {
+			const before = watcher.store.all().length;
+			answer = undefined;
+			await newTab();
+			assert.deepEqual(asked, ['New tab in "api"']);
+			assert.deepEqual(called(), ['1']);
+			assert.equal(watcher.store.all().length, before);
+		});
+
+		test('has the name that is given, and hc is told where its terminal is', async () => {
+			answer = '  build  ';
+			await newTab();
+			assert.deepEqual(called(), ['1', 'build']);
+			const terminal = terminalsOf(tabsOf(space() as JsonRecord)[1].root)[0];
+			await until(() => watcher.store.get(terminal)?.labels[WHERE_LABEL] === 'api / build', 'hc to be told where the terminal is');
+		});
+
+		test('is called by its number when the name is left empty', async () => {
+			answer = '';
+			await newTab();
+			assert.deepEqual(called(), ['1', 'build', '3']);
 		});
 	});
 

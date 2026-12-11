@@ -66,7 +66,7 @@ The status is whatever the program reported to hc. It is never guessed from the 
 | To | Do this |
 | --- | --- |
 | Start a space | The new-folder button on a machine row, then type its name. Leave the name empty to call the space after the folder its first terminal starts in. |
-| Add a tab to a space | The new-window button on the space row. The tab starts with one terminal. |
+| Add a tab to a space | The new-window button on the space row, then type its name. Leave the name empty to call the tab by its number. The tab starts with one terminal. |
 | Split a terminal | Right-click its box, or its line when it is the only terminal on screen in its tab: **Split Right** or **Split Down**. |
 | Rename a space or a tab | The pencil on its row. An empty name goes back to the automatic one. |
 | Close one terminal | Right-click its box or line: **Delete Terminal**. |

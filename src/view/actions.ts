@@ -41,7 +41,7 @@ export class SidebarActions {
 			case 'newSpace':
 				return this.newSpace(message.machine);
 			case 'newTab':
-				return this.editor.createTab(message.place);
+				return this.newTab(message.place);
 			case 'split':
 				return this.editor.split(message.place, message.paneId, message.direction);
 			case 'renameSpace':
@@ -70,6 +70,20 @@ export class SidebarActions {
 		}
 		const folder = machine === null ? (vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || homedir()) : '';
 		await this.editor.createSpace({ machine, name: name.trim(), folder });
+	}
+
+	/** A tab starts with one terminal, in the folder of its space; no name leaves it called by its number. */
+	private async newTab(place: Place): Promise<void> {
+		const name = await vscode.window.showInputBox({
+			title: `New tab in "${this.names(place).space}"`,
+			prompt: 'Name of the new tab. Leave it empty to call it by its number.',
+			placeHolder: 'Tab name',
+			ignoreFocusOut: true,
+		});
+		if (name === undefined) {
+			return;
+		}
+		await this.editor.createTab(place, name.trim());
 	}
 
 	private async rename(kind: 'space' | 'tab', place: Place): Promise<void> {
