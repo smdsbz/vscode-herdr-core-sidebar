@@ -56,12 +56,12 @@ export interface TabView {
 	rows: RowView[];
 }
 
+/** No status of its own: its tabs may each be on a task of their own. */
 export interface SpaceView {
 	key: string;
 	spaceId: string | null;
 	/** Given, else where its first terminal is, as herdr-app calls it. */
 	title: string;
-	dot: Dot;
 	tabs: TabView[];
 }
 

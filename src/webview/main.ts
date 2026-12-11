@@ -241,7 +241,6 @@ function spacePart(machine: MachineView, space: SpaceView): Part {
 				className: 'space-head',
 				children: () => [
 					levelPart('folder-opened'),
-					dotPart(space.dot),
 					textPart('title', 'title', space.title),
 					...(place
 						? [

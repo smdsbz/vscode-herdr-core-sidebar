@@ -186,7 +186,6 @@ export function buildMachines(input: ModelInput): MachineView[] {
 				key: `${machine ?? ''}\u0000${String(space.id ?? group.index)}`,
 				spaceId: idOf(space),
 				title: spaceName(space, group.terminals, input.home),
-				dot: urgentDot(group.tabs.map((tab) => tab.dot)),
 				tabs: group.tabs,
 			});
 		}

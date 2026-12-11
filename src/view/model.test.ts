@@ -70,7 +70,6 @@ test('the list is machines, their spaces, and the tabs of each', () => {
 		['spB', 'docs', [['tbD', '1']]],
 		['spC', 'notes', [['tbE', '1']]],
 	]);
-	assert.deepEqual(shown[0].spaces.map((space) => space.dot), ['working', 'none', 'none'], "a space shows its tabs' most urgent status");
 });
 
 test('a tab is its thumbnail, named by the labels when nobody named it; helpers sit under it', () => {
@@ -165,14 +164,14 @@ test('terminals in no space are lines of their machine, the labelled ones first'
 	);
 });
 
-test('a finished turn is done until someone looks at it: in its line, its tab and its space', () => {
+test('a finished turn is done until someone looks at it: in its line and its tab', () => {
 	const agent = (seen: string) => terminal('t20', { ...IN_PROJECT, turn: 3, labels: { 'herdr.space': 'spS', 'herdr.tab': 'tbS', 'herdr.seen': seen }, status: { state: 'done', app: 'codex' } });
 	const doc = new Map<string, unknown>([['', { spaces: [{ id: 'spS', name: '', folder: PROJECT, tabs: [tab('tbS', '', 't20')] }] }]]);
 	const shown = (seen: string) => spaces(machines([PROJECT], doc, {}, [agent(seen)]), null)[0];
 	const unseen = shown('2');
-	assert.deepEqual([unseen.dot, unseen.tabs[0].dot, unseen.tabs[0].rows[0].dot], ['done', 'done', 'done']);
+	assert.deepEqual([unseen.tabs[0].dot, unseen.tabs[0].rows[0].dot], ['done', 'done']);
 	const seen = shown('3');
-	assert.deepEqual([seen.dot, seen.tabs[0].dot, seen.tabs[0].rows[0].dot], ['idle', 'idle', 'idle'], 'looked at: only the dot changes');
+	assert.deepEqual([seen.tabs[0].dot, seen.tabs[0].rows[0].dot], ['idle', 'idle'], 'looked at: only the dot changes');
 	assert.equal(seen.tabs[0].rows[0].row, 'app / codex', 'its name stays');
 	assert.match(seen.tabs[0].rows[0].tooltip, /\ndone\n/, 'and so does what its agent said');
 });

@@ -17,7 +17,7 @@ The numbered markers in the picture:
 - **Change the layout from the sidebar.** Start a space on any machine, add a tab, split a terminal to the right or down, rename, and close. It is the layout herdr-app keeps in hc, so both stay in step.
 - **The right terminals for the window.** With a project open you see its terminals; in a remote window you see the remote machine's; with nothing open you see them all.
 - **Always current.** The list follows hc's event stream, so terminals appear, change status and disappear as it happens. If the core restarts, the list and your open terminals reconnect on their own.
-- **Agent status at a glance.** The colored dot next to each terminal, tab and space shows what its agent reported to hc (working, blocked or error), and whether you have looked at it since it last stopped working.
+- **Agent status at a glance.** The colored dot next to each terminal and tab shows what its agent reported to hc (working, blocked or error), and whether you have looked at it since it last stopped working.
 - **Told when an agent needs you.** A terminal that is open in VS Code reports that it is blocked, has failed or is done: a notification says so, with a button that takes you to it.
 - **Other machines, from the sidebar.** Add a machine you reach with ssh, and have hc installed there when it has none.
 
@@ -62,7 +62,7 @@ Here no folder is open, so everything is listed, grouped by machine: two spaces 
 | Green | `done`: the agent stopped working, and nobody has looked since |
 | Foreground color | `idle`: at rest, or a turn somebody looked at |
 
-The status is whatever the program reported to hc. It is never guessed from the screen. A space shows the most urgent status of the terminals in it. Looking at a terminal turns its green dot back to idle, here and in every Herdr client.
+The status is whatever the program reported to hc. It is never guessed from the screen. A space shows no dot: its tabs may each be on a different task, so none of them speaks for the space. Looking at a terminal turns its green dot back to idle, here and in every Herdr client.
 
 ## Changing the layout
 
