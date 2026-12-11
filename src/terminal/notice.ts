@@ -71,6 +71,11 @@ export function goneMessage(subject: string): string {
 	return asTyped(`Could not open ${subject}: the terminal no longer exists.`);
 }
 
+/** "name (address) was closed." */
+export function closedMessage(subject: string): string {
+	return asTyped(`${subject} was closed.`);
+}
+
 /**
  * A notification turns "[x](command:…)" into a link that runs when clicked, and the agent's words are
  * the agent's: a zero-width space keeps "](" from forming a link, and is not seen.

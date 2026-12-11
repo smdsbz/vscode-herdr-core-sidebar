@@ -130,9 +130,11 @@ suite('herdr-core sidebar', () => {
 			await until(() => toasts.shown.length === 1, 'the notification');
 			assert.deepEqual(toasts.shown[0], { kind: 'info', message: `alpha (${agents.address.alpha}) is done: All good`, buttons: [DISMISS, GO_TO_TERMINAL] });
 			toasts.shown.length = 0;
+			// A kill with the tab open is news of its own now, which this test is not about.
+			attached('alpha')[0].dispose();
+			await until(() => attached('alpha').length === 0, 'alpha to be closed');
 			agents.kill('alpha');
 			await until(() => watcher.store.get(agents.address.alpha)?.state === 'finished', 'alpha to be ended');
-			await until(() => attached('alpha').length === 0, 'its tab to be gone');
 			choose?.(GO_TO_TERMINAL);
 			await until(() => toasts.shown.length === 1, 'the error');
 			assert.deepEqual(toasts.shown[0], { kind: 'error', message: `Could not open alpha (${agents.address.alpha}): the terminal no longer exists.`, buttons: [] });
@@ -377,6 +379,85 @@ suite('herdr-core sidebar', () => {
 				itsManager.dispose();
 				fresh.dispose();
 			}
+		});
+	});
+
+	suite('a terminal that ends while attached in VS Code', () => {
+		const FOLDER = tmpdir();
+		/** What the shell the program below runs in is called, as the extension names that terminal. */
+		const SHELL = process.platform === 'win32' ? 'sh.exe' : 'sh';
+		let watcher: HcWatcher;
+		let manager: TerminalManager;
+		let notifier: TerminalNotifier;
+		let editor: LayoutEditor;
+		const focus = new WindowFocus(vscode.window);
+		/** The VS Code terminal that shows that core terminal, told by the address its name ends with. */
+		const shown = (of: string): vscode.Terminal | undefined => vscode.window.terminals.find((terminal) => terminal.name.endsWith(` (${of})`));
+		const front = (of: string): boolean => vscode.window.activeTerminal?.name.endsWith(` (${of})`) === true;
+
+		/** Attaches a terminal that runs no agent and runs `line`. */
+		async function attached(line = 'sleep 1000'): Promise<{ address: string; tab: vscode.Terminal }> {
+			const address = await agents.program(FOLDER, line);
+			manager.open(address);
+			await until(() => shown(address) !== undefined, 'the terminal as a VS Code terminal');
+			await until(() => front(address), 'the terminal in front');
+			return { address, tab: shown(address) as vscode.Terminal };
+		}
+
+		suiteSetup(function () {
+			this.timeout(60000);
+			// Whether the window really has the focus depends on where it was started: here it is said to.
+			focus.set(true);
+			watcher = new HcWatcher(() => {});
+			manager = new TerminalManager(watcher, () => terminalDisplay({ fg: null, bg: null, cursor: null }), () => {});
+			editor = new LayoutEditor(watcher, () => terminalDisplay({ fg: null, bg: null, cursor: null }), () => {});
+			// Wired as the extension wires them.
+			editor.onWillEnd((addresses) => manager.ending(addresses));
+			notifier = new TerminalNotifier(watcher, manager);
+			watcher.start();
+			return until(() => watcher.state.kind === 'ready', 'the core');
+		});
+
+		suiteTeardown(() => {
+			notifier.dispose();
+			for (const terminal of vscode.window.terminals) {
+				terminal.dispose();
+			}
+			manager.dispose();
+			watcher.dispose();
+			focus.restore();
+		});
+
+		test('is closed without a word when its program ends, whatever its exit code', async () => {
+			toasts.shown.length = 0;
+			const failed = await attached('sleep 8; exit 1');
+			const fine = await attached('sleep 8; exit 0');
+			await until(() => !vscode.window.terminals.includes(failed.tab) && !vscode.window.terminals.includes(fine.tab), 'both tabs to be closed', 30000);
+			await sleep(800);
+			assert.equal(failed.tab.exitStatus?.code, undefined);
+			assert.equal(fine.tab.exitStatus?.code, undefined);
+			assert.deepEqual(toasts.shown, []);
+		});
+
+		test('is said to be closed when it is killed, to the person at it too', async () => {
+			toasts.shown.length = 0;
+			const { address, tab } = await attached();
+			assert.equal(manager.lookedAt(address), true);
+			agents.kill(address);
+			await until(() => toasts.shown.length === 1, 'the notification');
+			assert.deepEqual(toasts.shown[0], { kind: 'info', message: `${SHELL} (${address}) was closed.`, buttons: [] });
+			await until(() => !vscode.window.terminals.includes(tab), 'its tab to be closed');
+			assert.equal(tab.exitStatus?.code, undefined);
+			toasts.shown.length = 0;
+		});
+
+		test('is said nothing when the sidebar deletes it: the person did that', async () => {
+			toasts.shown.length = 0;
+			const { address, tab } = await attached();
+			await editor.deleteTerminal(address);
+			await until(() => !vscode.window.terminals.includes(tab), 'its tab to be closed');
+			await sleep(800);
+			assert.deepEqual(toasts.shown, []);
 		});
 	});
 

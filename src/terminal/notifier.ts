@@ -3,7 +3,7 @@ import type { EventParams } from '../hc/store';
 import { terminalLabel } from '../hc/types';
 import type { HcWatcher } from '../hc/watch';
 import type { TerminalManager } from './manager';
-import { goneMessage, NoticeTracker, noticeMessage } from './notice';
+import { closedMessage, goneMessage, NoticeTracker, noticeMessage } from './notice';
 
 const DISMISS = 'Dismiss';
 const GO_TO_TERMINAL = 'Go to terminal';
@@ -11,7 +11,8 @@ const GO_TO_TERMINAL = 'Go to terminal';
 /**
  * Tells the person, in a toast, when the agent of a terminal attached in VS Code is done, blocked or has
  * failed, and takes them there — unless they are at that terminal already, and see it happen. The toast
- * is closed by Dismiss, by its ×, or by its time running out.
+ * is closed by Dismiss, by its ×, or by its time running out. A terminal that is killed is said to be
+ * closed, wherever the person is.
  */
 export class TerminalNotifier implements vscode.Disposable {
 	private readonly tracker: NoticeTracker;
@@ -25,6 +26,7 @@ export class TerminalNotifier implements vscode.Disposable {
 		this.disposables = [
 			terminals.onDidAttach((address) => this.tracker.attached(address)),
 			terminals.onDidDetach((address) => this.tracker.detached(address)),
+			terminals.onDidKill((address) => this.closed(address)),
 			watcher.onDidReplaceTerminals(() => this.tracker.replaced(terminals.openAddresses())),
 			watcher.onTerminalEvent((event) => void this.tell(event)),
 		];
@@ -49,6 +51,12 @@ export class TerminalNotifier implements vscode.Disposable {
 		if (choice === GO_TO_TERMINAL) {
 			this.goTo(address, subject);
 		}
+	}
+
+	/** A terminal attached in VS Code was killed. Its tab is gone, so this is said even to the person who was at it. */
+	private closed(address: string): void {
+		const subject = `${terminalLabel(this.watcher.store.get(address), address)} (${address})`;
+		void vscode.window.showInformationMessage(closedMessage(subject));
 	}
 
 	/** To the terminal as it is open in VS Code; opened again, if that one was closed meanwhile. */

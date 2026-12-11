@@ -93,9 +93,9 @@ export class Agents {
 		return this.unnamedIn(folder, [SH, join(this.dir, 'fake-agent.sh'), this.controlOf(key)], 'the agent');
 	}
 
-	/** A terminal that runs no agent, in the given folder: it is called by its program. Returns its address. */
-	program(folder: string): Promise<string> {
-		return this.unnamedIn(folder, [SH, '-c', 'sleep 1000'], 'the program');
+	/** A terminal that runs no agent, in the given folder: it is called by its program. `line` is what the shell runs. Returns its address. */
+	program(folder: string, line = 'sleep 1000'): Promise<string> {
+		return this.unnamedIn(folder, [SH, '-c', line], 'the program');
 	}
 
 	private async unnamedIn(folder: string, command: string[], what: string): Promise<string> {
@@ -114,8 +114,9 @@ export class Agents {
 		renameSync(`${file}.tmp`, file);
 	}
 
+	/** Ends the agent of that name, or the terminal of that address. */
 	kill(name: string): void {
-		this.hcRun(['kill', this.address[name]]);
+		this.hcRun(['kill', this.address[name] ?? name]);
 	}
 
 	/** Leaves no core and no state of this session behind. */

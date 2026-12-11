@@ -24,10 +24,13 @@ interface Attempt {
 export class HcTerminalPty implements vscode.Pseudoterminal, Reattacheable {
 	private readonly writeEmitter = new vscode.EventEmitter<string>();
 	private readonly nameEmitter = new vscode.EventEmitter<string>();
-	private readonly closeEmitter = new vscode.EventEmitter<number>();
+	private readonly closeEmitter = new vscode.EventEmitter<number | void>();
+	private readonly killEmitter = new vscode.EventEmitter<void>();
 	readonly onDidWrite = this.writeEmitter.event;
 	readonly onDidChangeName = this.nameEmitter.event;
 	readonly onDidClose = this.closeEmitter.event;
+	/** The core terminal was killed while this viewer was attached. */
+	readonly onKilled = this.killEmitter.event;
 
 	private readonly decoder = new TextDecoder('utf-8');
 	private readonly events: vscode.Disposable;
@@ -37,6 +40,8 @@ export class HcTerminalPty implements vscode.Pseudoterminal, Reattacheable {
 	private attachedBefore = false;
 	private opened = false;
 	private closed = false;
+	/** This extension said it is ending the terminal itself, so that it is killed tells nobody. */
+	private endExpected = false;
 	private cols = 80;
 	private rows = 24;
 	/** Another viewer changed the grid since this one last painted it. */
@@ -141,6 +146,11 @@ export class HcTerminalPty implements vscode.Pseudoterminal, Reattacheable {
 		} else {
 			this.unsaid = true;
 		}
+	}
+
+	/** Said before this extension ends the terminal itself, as the sidebar's Delete does. */
+	expectEnd(): void {
+		this.endExpected = true;
 	}
 
 	private setSize(cols: number, rows: number): boolean {
@@ -266,7 +276,11 @@ export class HcTerminalPty implements vscode.Pseudoterminal, Reattacheable {
 		if (why !== 'exited') {
 			this.notice(`${this.address} ended (${why})`);
 		}
-		this.finish(code);
+		if (why === 'killed' && !this.endExpected) {
+			this.killEmitter.fire();
+		}
+		// Without a code the tab just closes: VS Code turns any other code into an error of its own.
+		this.finish(why === 'exited' || why === 'killed' ? undefined : code);
 	}
 
 	private onStreamDropped(): void {
@@ -293,7 +307,7 @@ export class HcTerminalPty implements vscode.Pseudoterminal, Reattacheable {
 		}
 	}
 
-	private finish(code: number): void {
+	private finish(code?: number): void {
 		if (this.closed) {
 			return;
 		}

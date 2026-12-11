@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { goneMessage, NoticeTracker, noticeFor, noticeMessage } from './notice';
+import { closedMessage, goneMessage, NoticeTracker, noticeFor, noticeMessage } from './notice';
 
 /** A tracker over terminals whose status words the test sets, as the core's events would. */
 function tracked() {
@@ -90,4 +90,9 @@ test('a toast names a terminal by its name, else by its program, then says what 
 test('nothing in a toast becomes a link that runs a command', () => {
 	assert.equal(noticeMessage('claude (t7)', 'done', 'See [x](command:workbench.action.files.newUntitledFile)'), 'claude (t7) is done: See [x]\u200B(command:workbench.action.files.newUntitledFile)');
 	assert.equal(goneMessage('a](b').includes(']('), false);
+});
+
+test('a terminal that was killed is said to be closed', () => {
+	assert.equal(closedMessage('review (build-box/t4)'), 'review (build-box/t4) was closed.');
+	assert.equal(closedMessage('a](b').includes(']('), false);
 });

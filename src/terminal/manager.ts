@@ -19,6 +19,7 @@ export class TerminalManager implements vscode.Disposable {
 	private readonly disposables: vscode.Disposable[];
 	private readonly attachEmitter = new vscode.EventEmitter<string>();
 	private readonly detachEmitter = new vscode.EventEmitter<string>();
+	private readonly killEmitter = new vscode.EventEmitter<string>();
 	/** What the person has seen of each terminal, as every Herdr client shares it. */
 	readonly seen = new SeenLog();
 	/** The core terminal of the VS Code terminal in front, when it is one of these. */
@@ -28,6 +29,8 @@ export class TerminalManager implements vscode.Disposable {
 	readonly onDidAttach = this.attachEmitter.event;
 	/** The VS Code terminal of a core terminal closed. */
 	readonly onDidDetach = this.detachEmitter.event;
+	/** A core terminal was killed while attached in VS Code, and not by this extension. */
+	readonly onDidKill = this.killEmitter.event;
 
 	constructor(
 		private readonly watcher: HcWatcher,
@@ -37,6 +40,7 @@ export class TerminalManager implements vscode.Disposable {
 		this.disposables = [
 			this.attachEmitter,
 			this.detachEmitter,
+			this.killEmitter,
 			vscode.window.onDidCloseTerminal((terminal) => this.forget(terminal)),
 			vscode.window.onDidChangeActiveTerminal((terminal) => this.activated(terminal)),
 			vscode.window.onDidChangeWindowState((state) => {
@@ -66,6 +70,7 @@ export class TerminalManager implements vscode.Disposable {
 		}
 		const name = this.nameOf(address);
 		const pty = new HcTerminalPty(this.watcher, address, Math.max(0, vscode.workspace.getConfiguration('herdr-core-sidebar').get<number>('historyLines', 1000)), this.display, name);
+		pty.onKilled(() => this.killEmitter.fire(address));
 		const terminal = vscode.window.createTerminal({ name, pty });
 		this.sessions.set(address, { terminal, pty });
 		this.attachEmitter.fire(address);
@@ -97,6 +102,13 @@ export class TerminalManager implements vscode.Disposable {
 	updateDisplay(): void {
 		for (const session of this.sessions.values()) {
 			session.pty.updateDisplay();
+		}
+	}
+
+	/** This extension is ending these core terminals itself: that one of them is killed tells nobody. */
+	ending(addresses: Iterable<string>): void {
+		for (const address of addresses) {
+			this.sessions.get(address)?.pty.expectEnd();
 		}
 	}
 

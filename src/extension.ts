@@ -27,6 +27,7 @@ export function activate(context: vscode.ExtensionContext): void {
 		watcher,
 		manager,
 		notifier,
+		editor.onWillEnd((addresses) => manager.ending(addresses)),
 		machines,
 		installer,
 		vscode.window.registerWebviewViewProvider(VIEW_ID, view),
