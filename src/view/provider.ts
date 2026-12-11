@@ -7,8 +7,9 @@ import { caseModeFor, homeFolder } from '../hc/paths';
 import type { LayoutEditor } from '../hc/editor';
 import type { TerminalManager } from '../terminal/manager';
 import type { HcWatcher } from '../hc/watch';
-import { SidebarActions } from './actions';
+import { SidebarActions, type MachineTools } from './actions';
 import { buildMachines, type ScopeFolder } from './model';
+import type { HcInstaller } from './installer';
 import type { FromWebviewMessage, ThemeFacts, ToWebviewMessage, ViewState } from './protocol';
 
 export const VIEW_ID = 'herdr-core-sidebar.terminals';
@@ -27,9 +28,11 @@ export class TerminalsView implements vscode.WebviewViewProvider {
 		private readonly terminals: TerminalManager,
 		editor: LayoutEditor,
 		private readonly theme: { facts: ThemeFacts },
+		private readonly installer: HcInstaller,
+		machines: MachineTools,
 		private readonly log: (message: string) => void,
 	) {
-		this.actions = new SidebarActions(editor, watcher.layoutDocs, () => this.last);
+		this.actions = new SidebarActions(editor, watcher.layoutDocs, () => this.last, installer, machines);
 	}
 
 	resolveWebviewView(view: vscode.WebviewView): void {
@@ -63,6 +66,11 @@ export class TerminalsView implements vscode.WebviewViewProvider {
 		void this.view?.webview.postMessage({ type: 'theme' } satisfies ToWebviewMessage);
 	}
 
+	/** What the view-title button asks for: the sidebar asks for the address. */
+	addMachine(): void {
+		void this.actions.run({ type: 'addMachine' });
+	}
+
 	dispose(): void {
 		if (this.timer) {
 			clearTimeout(this.timer);
@@ -78,8 +86,10 @@ export class TerminalsView implements vscode.WebviewViewProvider {
 		}
 		const folders = scopeFolders();
 		const state = this.watcher.state;
-		const connection: ViewState['connection'] =
-			state.kind === 'ready' ? { state: 'ready', detail: `hc ${state.version} · ${state.coreName}` } : state.kind === 'error' ? { state: 'error', detail: state.message } : { state: 'connecting', detail: '' };
+		const connection: ViewState['connection'] = {
+			...this.connectionOf(state),
+			installing: this.installer.busy,
+		};
 		const scope = folders.map((folder) => basename(folder.path) || folder.path).join(', ');
 		const stateView: ViewState = {
 			connection,
@@ -98,6 +108,16 @@ export class TerminalsView implements vscode.WebviewViewProvider {
 		};
 		this.last = stateView;
 		void view.webview.postMessage({ type: 'state', state: stateView } satisfies ToWebviewMessage);
+	}
+
+	private connectionOf(state: HcWatcher['state']): ViewState['connection'] {
+		if (state.kind === 'ready') {
+			return { state: 'ready', detail: `hc ${state.version} · ${state.coreName}` };
+		}
+		if (state.kind === 'error') {
+			return { state: 'error', detail: state.message, ...(state.missing ? { missing: true } : {}) };
+		}
+		return { state: 'connecting', detail: '' };
 	}
 
 	private onMessage(message: FromWebviewMessage): void {

@@ -11,6 +11,8 @@ import { LayoutEditor, type Place } from '../../hc/editor';
 import { tabName } from '../../hc/names';
 import { isRecord, SEEN_LABEL, statusDot, WHERE_LABEL, type Dot, type JsonRecord, type Terminal } from '../../hc/types';
 import { SidebarActions } from '../../view/actions';
+import { HcInstaller } from '../../view/installer';
+import { HcMachines } from '../../view/machines';
 import { Agents, sleep, Toasts, until } from './harness';
 
 const DISMISS = 'Dismiss';
@@ -315,7 +317,7 @@ suite('herdr-core sidebar', () => {
 			};
 			watcher = new HcWatcher(() => {});
 			const editor = new LayoutEditor(watcher, () => terminalDisplay({ fg: null, bg: null, cursor: null }), () => {});
-			actions = new SidebarActions(editor, watcher.layoutDocs, () => null);
+			actions = new SidebarActions(editor, watcher.layoutDocs, () => null, new HcInstaller(() => {}, () => {}), new HcMachines(watcher));
 			watcher.start();
 			await until(() => watcher.state.kind === 'ready', 'the core');
 			await editor.createSpace({ machine: null, name: 'api', folder: FOLDER });

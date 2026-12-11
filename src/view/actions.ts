@@ -2,8 +2,23 @@ import * as vscode from 'vscode';
 import { homedir } from 'node:os';
 import { findSpace, findTab, tabsOf, terminalsOf } from '../hc/document';
 import type { LayoutEditor, Place } from '../hc/editor';
-import { isRecord, type JsonRecord } from '../hc/types';
+import { HcRpcError } from '../hc/connection';
+import { InstallCancelledError } from '../hc/install';
+import { addFailureOf } from '../hc/machines';
+import { isRecord, type JsonRecord, type MachineInfo } from '../hc/types';
+import { asTyped } from '../terminal/notice';
 import type { FromWebviewMessage, MachineView, ViewState } from './protocol';
+import type { HcInstaller } from './installer';
+
+/** What the sidebar asks of the added machines; `HcMachines` for real, a stand-in in tests. */
+export interface MachineTools {
+	/** The version of the hc this sidebar talks to, for what a modal says an install would copy. */
+	readonly version: string;
+	add(target: string): Promise<MachineInfo>;
+	/** Copies hc to the machine and adds it, as `hc machine add --install` does. */
+	installThere(target: string, token: vscode.CancellationToken): Promise<MachineInfo>;
+	inTerminal(...args: string[]): void;
+}
 
 /** The messages that change the layout. */
 export type ChangeMessage = Exclude<FromWebviewMessage, { type: 'open' | 'refresh' | 'theme' | 'ready' }>;
@@ -20,6 +35,8 @@ export class SidebarActions {
 		private readonly editor: LayoutEditor,
 		private readonly layoutDocs: ReadonlyMap<string, unknown>,
 		private readonly shown: () => ViewState | null,
+		private readonly installer: HcInstaller,
+		private readonly machines: MachineTools,
 	) {}
 
 	async run(message: ChangeMessage): Promise<void> {
@@ -54,7 +71,95 @@ export class SidebarActions {
 				return this.deleteSpace(message.place);
 			case 'deleteTerminal':
 				return this.deleteTerminal(message.address);
+			case 'install':
+				return this.installer.install();
+			case 'addMachine':
+				return this.addMachine();
+			case 'loginMachine':
+				return this.machines.inTerminal('machine', 'login', message.machine);
 		}
+	}
+
+	/**
+	 * Adds a machine by the address ssh reaches it at. hc's answers decide what
+	 * is offered next: to copy hc there when it lacks one, or the terminal where
+	 * hc asks its questions, since ssh here must not wait for an answer.
+	 */
+	private async addMachine(): Promise<void> {
+		const target = await vscode.window.showInputBox({
+			title: 'Add a machine',
+			prompt: 'How ssh reaches it: user@host, a Host from your SSH config, or host:port.',
+			placeHolder: 'user@host',
+			ignoreFocusOut: true,
+		});
+		const address = target?.trim();
+		if (!address) {
+			return;
+		}
+		let added: MachineInfo;
+		try {
+			added = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Adding ${asTyped(address)}…` }, () => this.machines.add(address));
+		} catch (error) {
+			this.tellOfFailedAdd(address, error);
+			return;
+		}
+		void vscode.window.showInformationMessage(this.addedMessage(added.name));
+	}
+
+	/** The success message for a machine's terminals, which a project hides until no folder is open. */
+	private addedMessage(name: string): string {
+		return vscode.workspace.workspaceFolders?.length ? `Added ${name}. Its terminals are listed when no folder is open.` : `Added ${name}.`;
+	}
+
+	/** What went wrong adding a machine decides what is offered: to install, or the terminal that asks. */
+	private tellOfFailedAdd(address: string, error: unknown): void {
+		const said = error instanceof Error ? error.message : String(error);
+		switch (addFailureOf(error)) {
+			case 'install':
+				void this.offerInstall(address, error);
+				return;
+			case 'terminal':
+				void vscode.window.showErrorMessage(`Could not add ${asTyped(address)}: ${said}`, 'Run in a terminal').then((chosen) => {
+					if (chosen === 'Run in a terminal') {
+						this.machines.inTerminal('machine', 'add', address);
+					}
+				});
+				return;
+			case 'told':
+				void vscode.window.showErrorMessage(`Could not add ${asTyped(address)}: ${said}`);
+				return;
+		}
+	}
+
+	/** Asks about copying this hc to the machine, as hc's own `machine add --install` would; that adds the machine too. */
+	private async offerInstall(address: string, error: unknown): Promise<void> {
+		const fresh = error instanceof HcRpcError && error.kind === 'incompatible';
+		const question = fresh ? `Update herdr-core on ${asTyped(address)}?` : `Install herdr-core on ${asTyped(address)}?`;
+		const detail = fresh
+			? `The hc there is too old to talk to. This hc (${this.machines.version}) is copied over ssh; its terminals keep running.`
+			: `hc is not installed there. This hc (${this.machines.version}) is copied over ssh, and started there.`;
+		const chosen = await vscode.window.showInformationMessage(question, { modal: true, detail }, fresh ? 'Update hc' : 'Install hc', 'Cancel');
+		if (chosen !== 'Install hc' && chosen !== 'Update hc') {
+			return;
+		}
+		let added: MachineInfo;
+		try {
+			added = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Installing hc on ${asTyped(address)}…`, cancellable: true }, (_progress, token) =>
+				this.machines.installThere(address, token),
+			);
+		} catch (cause) {
+			// A cancellation is the person's own answer: nothing is told of it.
+			if (cause instanceof InstallCancelledError) {
+				return;
+			}
+			void vscode.window.showErrorMessage(`Could not install hc on ${asTyped(address)}: ${cause instanceof Error ? cause.message : String(cause)}`, 'Run in a terminal').then((run) => {
+				if (run === 'Run in a terminal') {
+					this.machines.inTerminal('machine', 'add', address);
+				}
+			});
+			return;
+		}
+		void vscode.window.showInformationMessage(this.addedMessage(added.name));
 	}
 
 	/** A space starts with one terminal: in the project folder on this machine, elsewhere in that machine's home. */

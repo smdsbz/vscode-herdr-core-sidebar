@@ -42,6 +42,45 @@ body {
 	padding-left: 8px;
 }
 
+/* The way in when no hc was found: a word, then its button, aligned with the lines above. */
+.notice {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 8px;
+}
+
+.notice-text {
+	overflow-wrap: anywhere;
+}
+
+/* The one primary button of the list, hc's install. */
+.button {
+	padding: 4px 12px;
+	border: none;
+	border-radius: 2px;
+	background: var(--vscode-button-background);
+	color: var(--vscode-button-foreground);
+	font-family: inherit;
+	font-size: 12px;
+	appearance: none;
+	cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+	background: var(--vscode-button-hoverBackground);
+}
+
+.button:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
+.button:focus-visible {
+	outline: 1px solid var(--vscode-focusBorder);
+	outline-offset: 1px;
+}
+
 .dot {
 	flex: none;
 	width: 8px;
@@ -122,6 +161,12 @@ body {
 .space-head .title,
 .tab-head .title {
 	flex: 1 1 auto;
+}
+
+/* What hc says of a machine that is not within reach, beside its name. */
+.machine-head .state {
+	flex: none;
+	font-weight: 400;
 }
 
 /* What level a row is: this machine or another, a space, or a tab. A terminal is known by its dot. */

@@ -22,7 +22,7 @@ const DOCS = new Map<string, unknown>([
 	['build-box', SPLIT_DOC],
 ]);
 const NO_DOCS = new Map<string, unknown>();
-const BUILD_BOX: MachineInfo[] = [{ name: 'build-box', connected: true, temporary: false }];
+const BUILD_BOX: MachineInfo[] = [{ name: 'build-box', target: 'user@10.0.0.7', state: 'connected', why: null, temporary: false }];
 
 const terminals = () => [
 	terminal('t2', { ...IN_PROJECT, labels: LOCAL_LABELS, name: 'review', status: { state: 'working', app: 'claude', msg: 'Reading src' } }),
@@ -61,8 +61,8 @@ const spaces = (shown: MachineView[], name: string | null): SpaceView[] => (show
 test('the list is machines, their spaces, and the tabs of each', () => {
 	const shown = machines([PROJECT]);
 	assert.deepEqual(
-		shown.map((machine) => [machine.machine, machine.title, machine.connected]),
-		[[null, 'This computer', true]],
+		shown.map((machine) => [machine.machine, machine.title, machine.state]),
+		[[null, 'This computer', 'connected']],
 		'other machines stay out while a project is open',
 	);
 	assert.deepEqual(outline(shown[0]), [
@@ -195,7 +195,7 @@ test('without a project every machine is a group: this one first, then the added
 		],
 	);
 	const remote = shown[1];
-	assert.equal(remote.connected, true);
+	assert.equal(remote.state, 'connected');
 	assert.deepEqual(outline(remote), [[SPLIT_DOC.spaces[0].id, 'api-server', [[SPLIT_DOC.spaces[0].tabs[0].id, '1']]]]);
 	assert.deepEqual(
 		remote.spaces[0].tabs[0].panes.map((pane) => [pane.address, pane.label, pane.sub, Math.round(pane.x * 100), Math.round(pane.y * 100)]),
@@ -235,33 +235,56 @@ test('a machine with nothing to show is listed only where a space could be start
 			open: new Set<string>(),
 			home: 'C:\\Users\\me',
 		});
-	const shape = (shown: MachineView[]) => shown.map((machine) => [machine.machine, machine.connected, machine.spaces.length, machine.rows.length]);
+	const shape = (shown: MachineView[]) => shown.map((machine) => [machine.machine, machine.state, machine.spaces.length, machine.rows.length]);
 	assert.deepEqual(
 		shape(one()),
 		[
-			[null, true, 0, 1],
-			['build-box', true, 0, 0],
+			[null, 'connected', 0, 1],
+			['build-box', 'connected', 0, 0],
 		],
 		'a connected machine is there to start a space on',
 	);
 	assert.deepEqual(
-		shape(one({ machines: [{ name: 'build-box', connected: false, temporary: false }] })),
-		[[null, true, 0, 1]],
-		'a machine that is away is not',
+		shape(one({ machines: [{ name: 'build-box', target: 'user@10.0.0.7', state: 'unreachable', why: null, temporary: false }] })),
+		[
+			[null, 'connected', 0, 1],
+			['build-box', 'unreachable', 0, 0],
+		],
+		'a machine that is away is listed all the same, with its state',
 	);
 	assert.deepEqual(
 		shape(one({}, [PROJECT])),
-		[[null, true, 0, 1]],
+		[[null, 'connected', 0, 1]],
 		'with a project open, only this machine\u{2019}s spaces would be listed',
 	);
-	assert.deepEqual(shape(one({ machines: [{ name: 'sandbox', connected: true, temporary: true }] })), [[null, true, 0, 1]], 'nor one added for a single task');
+	assert.deepEqual(shape(one({ machines: [{ name: 'sandbox', target: 'user@10.0.0.8', state: 'connected', why: null, temporary: true }] })), [[null, 'connected', 0, 1]], 'nor one added for a single task');
 	assert.deepEqual(machines([PROJECT], DOCS, { connected: false }), [], 'nothing is listed before hc answers');
 	assert.deepEqual(
-		machines([], NO_DOCS, { machines: [] }).map((machine) => [machine.machine, machine.connected]),
+		machines([], NO_DOCS, { machines: [] }).map((machine) => [machine.machine, machine.state]),
 		[
-			[null, true],
-			['build-box', false],
+			[null, 'connected'],
+			['build-box', 'unreachable'],
 		],
 		'a machine no listing names, but a terminal does, is still a group',
+	);
+});
+
+test('a machine waiting for a login carries what hc says of it, for its line to show', () => {
+	const shown = buildMachines({
+		terminals: [],
+		layoutDocs: NO_DOCS,
+		machines: [{ name: 'vps', target: 'user@10.0.0.7', state: 'needs_login', why: 'the host key is not known yet', temporary: false }],
+		connected: true,
+		folders: [],
+		caseMode: 'insensitive',
+		open: new Set<string>(),
+		home: 'C:\\Users\\me',
+	});
+	assert.deepEqual(
+		shown.map((machine) => [machine.machine, machine.title, machine.state, machine.why]),
+		[
+			[null, 'This computer', 'connected', null],
+			['vps', 'vps', 'needs_login', 'the host key is not known yet'],
+		],
 	);
 });

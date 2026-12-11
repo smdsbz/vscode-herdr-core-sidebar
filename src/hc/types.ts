@@ -57,11 +57,18 @@ export const SEEN_LABEL = 'herdr.seen';
 /** The core document herdr-app keeps each machine's spaces, tabs and splits in. */
 export const LAYOUT_DOC = 'herdr-app';
 
+/** How the core reaches an added machine, as `machine.list` tells it. */
+export type MachineState = 'connecting' | 'connected' | 'needs_login' | 'unreachable';
+
 /** A machine this core has added. */
 export interface MachineInfo {
 	name: string;
-	/** Whether the core reaches it now. */
-	connected: boolean;
+	/** The address ssh reaches it at. */
+	target: string;
+	/** Whether and how the core reaches it now. */
+	state: MachineState;
+	/** The one-line reason the core gives for its state, when it gives one. */
+	why: string | null;
 	/** Added with `--temp` for one task: herdr-app gives it no spaces. */
 	temporary: boolean;
 }

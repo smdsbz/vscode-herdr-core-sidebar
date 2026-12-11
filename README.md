@@ -19,18 +19,21 @@ The numbered markers in the picture:
 - **Always current.** The list follows hc's event stream, so terminals appear, change status and disappear as it happens. If the core restarts, the list and your open terminals reconnect on their own.
 - **Agent status at a glance.** The colored dot next to each terminal, tab and space shows what its agent reported to hc (working, blocked or error), and whether you have looked at it since it last stopped working.
 - **Told when an agent needs you.** A terminal that is open in VS Code reports that it is blocked, has failed or is done: a notification says so, with a button that takes you to it.
+- **Other machines, from the sidebar.** Add a machine you reach with ssh, and have hc installed there when it has none.
 
 ## Requirements
 
 - VS Code 1.146 or later.
-- [herdr-core](https://github.com/herdrdev/herdr-core) (`hc`) installed where the extension runs. See the [hc manual](https://herdr.dev/core) for how to install it.
+- [herdr-core](https://github.com/herdrdev/herdr-core) (`hc`) where the extension runs. When it is not there, the view offers to install it: see [Installing hc](#installing-hc).
 - Optional: [herdr-app](https://herdr.dev). Spaces, tabs and thumbnails come from the layout herdr-app stores in hc. This sidebar reads and changes that layout the way herdr-app does, so no running herdr-app is needed. Without one, terminals are still listed, as plain lines.
 
-## Quick start
+## Installing hc
 
-1. Install the extension from the [Extension Marketplace](https://marketplace.visualstudio.com/items?itemName=smdsbz.herdr-core-sidebar), or from a VSIX.
-2. Open the **herdr-core sidebar** view in the Secondary Side Bar, or run **herdr-core sidebar: Focus on Terminals View** from the Command Palette.
-3. Click a box in a thumbnail, or a line in the list, as in the picture at the top.
+When the extension cannot find `hc` where it runs, the view says so and offers **Install hc**. One click downloads hc's own installer ([install.sh](https://releases.herdr.dev/core/install.sh), or [install.ps1](https://releases.herdr.dev/core/install.ps1) on Windows) and runs it; the list then connects by itself.
+
+- **It is hc's install command, run for you.** hc goes where that installer puts it: `~/.local/bin` on Linux and macOS, `%LOCALAPPDATA%\Programs\herdr-core` on Windows, which is added to your PATH.
+- **In a remote window it is installed on the remote machine**, where the extension runs.
+- **No terminal is needed.** If the installer fails, a notification says why, and the button stays for another try.
 
 ## What you are looking at
 
@@ -38,7 +41,7 @@ The first two lines say what is listed and who you are talking to: the project f
 
 Below that the list has three levels, as herdr-app arranges them. Each row that is not a terminal starts with an icon that says which level it is, and what a row can do sits at its right.
 
-- **Machine row.** Marked with a monitor: `This computer`, or a machine added with `hc machine add`. Its new-folder button starts a new space there. A machine that hc cannot reach at the moment offers none.
+- **Machine row.** Marked with a monitor: `This computer`, or a machine added over ssh (see [Other machines](#other-machines)). Its new-folder button starts a new space there. A machine that hc cannot reach at the moment offers none; instead its row says why, `needs login` or `unreachable`, with a button to log in to it.
 - **Space row.** Marked with an open folder. A place to work on that machine, usually one project. Its name is the one someone gave it, else the folder its first terminal is in. Its new-window button adds a tab to it, the pencil renames it, and the trash deletes it.
 - **Tab row.** Marked with a layout. A piece of work in the space, with a name or a number. Its dot shows the most urgent status among the tab's agents. The pencil renames it, and the trash closes it.
 - **Thumbnail.** Only a tab with more than one terminal on screen has one. Each box is one terminal in that tab, with its status dot, its name (when nobody named it: its agent and what it reports, or its program) and a second line with the folder it is in. A box with a highlighted border is already open in VS Code. Right-click a box to split it or to close that terminal. A name too wide for its box is cut short with `…`, and so is one too wide for a line; hover to see the details.
@@ -88,9 +91,20 @@ The layout lives in hc, in the `herdr-app` document of each machine. This sideba
 | --- | --- |
 | A folder is open | Terminals whose current folder, or the folder they were started in, is inside the workspace. Other machines are left out. |
 | Remote window (Remote - SSH, WSL, Dev Containers) | The same rule, applied to the terminals of the remote machine. |
-| No folder open | Every terminal hc knows about, including those on machines added with `hc machine add`. |
+| No folder open | Every terminal hc knows about, including those on other machines. |
 
 A herdr-app tab is listed when one of its terminals is in the workspace, or when its space was created in the workspace folder.
+
+## Other machines
+
+A machine you reach with ssh is listed here too, with its spaces and its terminals, as after `hc machine add`.
+
+- **Add a machine.** The **+** in the view's title bar, or **herdr-core sidebar: Add Machine**, asks how ssh reaches it: `user@host`, `host:2222`, or a Host from your SSH config. The machine is called by its host name.
+- **A machine without hc.** When hc is not installed there, or too old to talk to, a dialog asks first. **Install hc**, or **Update hc** for one too old, copies this hc over ssh, starts it there, and adds the machine. Terminals already running there keep running.
+- **ssh must not ask anything here.** A password, a code or a new host key needs a person at a terminal. When ssh stops for one, the notification offers **Run in a terminal**: it runs `hc machine add` in a VS Code terminal, where ssh and hc can ask.
+- **A machine that drops.** Its row then says `needs login` (ssh wants a password or a code again) or `unreachable`, and offers **Log in in a terminal**, which runs `hc machine login` there.
+
+Other machines are listed with no folder open, as [above](#which-terminals-are-listed).
 
 ## Working with the terminal
 
@@ -124,7 +138,7 @@ It names the terminal by the name given in hc, else by the program it runs, then
 
 ## Remote development
 
-In a remote window the extension runs on the remote machine, so it lists that machine's terminals. `hc` has to be installed there too. If it is not on the remote `PATH` (for example it lives in `~/.local/bin`), set **herdr-core-sidebar.executable** in the remote settings to its full path.
+In a remote window the extension runs on the remote machine, so it lists that machine's terminals. `hc` has to be installed there too: the view offers to install it there, as [above](#installing-hc). `hc` is looked up on the remote `PATH` and in its default install folder; when it lives elsewhere, set **herdr-core-sidebar.executable** in the remote settings to its full path.
 
 ## Settings
 
@@ -133,8 +147,9 @@ In a remote window the extension runs on the remote machine, so it lists that ma
 | `herdr-core-sidebar.executable` | empty | Path to `hc`. When empty, `hc` or `herdr-core` is looked up on `PATH`, then in hc's default install folder. |
 | `herdr-core-sidebar.historyLines` | `1000` | Lines of scrollback to show when you enter a terminal. |
 
-## Command
+## Commands
 
+- **herdr-core sidebar: Add Machine** (also the **+** in the view's title bar): adds a machine you reach with ssh. See [Other machines](#other-machines).
 - **herdr-core sidebar: Refresh** (also the refresh button in the view's title bar): drops the connection and reads everything again.
 
 ## Developing

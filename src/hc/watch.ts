@@ -1,13 +1,14 @@
 import * as vscode from 'vscode';
 import { HcConnection, type Display, type HcStream, type StreamCallbacks } from './connection';
-import { resolveHc } from './executable';
-import { isRecord, LAYOUT_DOC, type MachineInfo, type Terminal } from './types';
+import { resolveHc, HcNotFoundError } from './executable';
+import { isRecord, LAYOUT_DOC, type MachineInfo, type MachineState, type Terminal } from './types';
 import { TerminalStore, type EventParams } from './store';
 
 export type WatchState =
 	| { readonly kind: 'connecting' }
 	| { readonly kind: 'ready'; readonly version: string; readonly coreName: string; readonly executable: string }
-	| { readonly kind: 'error'; readonly message: string };
+	/** `missing` when no hc was found: the one error the sidebar can fix by installing herdr-core. */
+	| { readonly kind: 'error'; readonly message: string; readonly missing?: true };
 
 export interface AttachParams {
 	terminal: string;
@@ -138,7 +139,7 @@ export class HcWatcher {
 				if (!this.disposed) {
 					const message = error instanceof Error ? error.message : String(error);
 					this.log(`connection failed: ${message}`);
-					this.setState({ kind: 'error', message });
+					this.setState(error instanceof HcNotFoundError ? { kind: 'error', message, missing: true } : { kind: 'error', message });
 				}
 			}
 			if (this.disposed) {
@@ -201,14 +202,35 @@ export class HcWatcher {
 		}
 	}
 
+	/** The machines were changed by something outside this session: read them again and show it. */
+	async refreshMachines(): Promise<void> {
+		const conn = this.connection;
+		if (!conn || this.current.kind !== 'ready') {
+			return;
+		}
+		try {
+			await this.readMachines(conn);
+		} catch (error) {
+			this.log(`could not list machines: ${error instanceof Error ? error.message : String(error)}`);
+			return;
+		}
+		this.changeEmitter.fire();
+	}
+
 	private async readMachines(conn: HcConnection): Promise<void> {
 		const result = await conn.call<{ machines: MachineRecord[] }>('machine.list', {});
 		if (this.connection !== conn) {
 			return;
 		}
 		const before = this.connected;
-		this.machines = (result.machines ?? []).map((m) => ({ name: m.name, connected: m.state === 'connected', temporary: m.temporary === true }));
-		this.connected = new Set(this.machines.filter((m) => m.connected).map((m) => m.name));
+		this.machines = (result.machines ?? []).map((m) => ({
+			name: m.name,
+			target: typeof m.target === 'string' ? m.target : m.name,
+			state: STATES.includes(m.state as MachineState) ? (m.state as MachineState) : 'unreachable',
+			why: typeof m.why === 'string' && m.why ? m.why : null,
+			temporary: m.temporary === true,
+		}));
+		this.connected = new Set(this.machines.filter((m) => m.state === 'connected').map((m) => m.name));
 		// A machine that is back brings its layout with it.
 		const arrived = [...this.connected].filter((name) => !before.has(name));
 		if (arrived.length > 0) {
@@ -358,6 +380,10 @@ export class HcWatcher {
 /** A machine as `machine.list` tells it. */
 interface MachineRecord {
 	name: string;
+	target?: string;
 	state: string;
+	why?: string | null;
 	temporary?: boolean;
 }
+
+const STATES: readonly string[] = ['connecting', 'connected', 'needs_login', 'unreachable'];

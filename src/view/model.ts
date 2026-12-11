@@ -220,12 +220,20 @@ export function buildMachines(input: ModelInput): MachineView[] {
 		}
 		const rows = [...[...clusters.values()].flat(), ...rest.filter((t) => !clusterOf.has(t.address))].map((t) => ({ address: t.address, paneId: null, ...item(t.address) }));
 
-		// A machine with nothing to show is listed only when a space could be started on it.
-		const startable = machine === null || Boolean(info?.connected && !info.temporary && !scoped);
+		// A machine with nothing to show is a line only outside a project, and never one added for a single task.
+		const startable = machine === null || Boolean(!info?.temporary && !scoped);
 		if (!startable && spaces.length === 0 && rows.length === 0) {
 			continue;
 		}
-		views.push({ machine, title: machine ?? 'This computer', connected: machine === null || info?.connected === true, spaces, rows });
+		views.push({
+			machine,
+			title: machine ?? 'This computer',
+			// This one is always within reach; a machine no listing names is one the core cannot reach now.
+			state: machine === null ? 'connected' : info?.state ?? 'unreachable',
+			why: machine === null ? null : info?.why ?? null,
+			spaces,
+			rows,
+		});
 	}
 	return views;
 }

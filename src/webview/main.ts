@@ -1,5 +1,5 @@
 import type { FromWebviewMessage, MachineView, PaneView, Place, RowView, SpaceView, TabView, ThemeFacts, ToWebviewMessage, ViewState } from '../view/protocol';
-import type { Dot } from '../hc/types';
+import type { Dot, MachineState } from '../hc/types';
 import { GLYPHS, type Glyph } from './codicons';
 
 declare function acquireVsCodeApi(): { postMessage(message: unknown): void };
@@ -145,9 +145,29 @@ function render(state: ViewState): void {
 	);
 	if (state.machines.length === 0) {
 		// Nothing can be listed before hc answers; with no folder open every terminal is.
-		const text = connection.state === 'error' ? '' : connection.state === 'connecting' ? 'Waiting for hc…' : state.scope ? `No live hc terminals under ${state.scope}.` : 'No live hc terminals.';
-		if (notice.textContent !== text) {
-			notice.textContent = text;
+		if (connection.missing) {
+			// No hc to look for: the way in is installing it, right here.
+			sync(notice, [
+				textPart('text', 'notice-text', connection.installing ? 'Installing hc…' : 'Install herdr-core (hc) to list its terminals.'),
+				{
+					key: 'install',
+					tag: 'button',
+					className: 'button',
+					signature: String(Boolean(connection.installing)),
+					set: (node) => {
+						const button = node as HTMLButtonElement;
+						button.textContent = connection.installing ? 'Installing…' : 'Install hc';
+						button.title = "Download hc's installer from releases.herdr.dev and run it.";
+						button.disabled = Boolean(connection.installing);
+						button.dataset.msg = JSON.stringify({ type: 'install' } satisfies FromWebviewMessage);
+					},
+				},
+			]);
+		} else {
+			const text = connection.state === 'error' ? '' : connection.state === 'connecting' ? 'Waiting for hc…' : state.scope ? `No live hc terminals under ${state.scope}.` : 'No live hc terminals.';
+			if (notice.textContent !== text) {
+				notice.textContent = text;
+			}
 		}
 		list.append(notice);
 	}
@@ -162,6 +182,8 @@ function machinePart(machine: MachineView, scope: string): Part {
 	if (machine.rows.length === 0 && machine.spaces.length === 0) {
 		emptyText = machine.machine === null ? (scope ? `No live hc terminals under ${scope}.` : 'No live hc terminals.') : 'No terminals.';
 	}
+	const reachable = machine.state === 'connected';
+	const away = machine.state === 'needs_login' || machine.state === 'unreachable';
 	return {
 		key: machine.machine ?? '',
 		tag: 'section',
@@ -174,16 +196,27 @@ function machinePart(machine: MachineView, scope: string): Part {
 				key: 'head',
 				tag: 'div',
 				className: 'machine-head',
+				signature: machine.why ?? '',
+				set: (node) => {
+					node.title = machine.why ?? '';
+				},
 				children: () => [
 					levelPart(machine.machine === null ? 'vm' : 'remote-explorer'),
 					textPart('title', 'title', machine.title),
-					...(machine.connected ? [actionPart('New Space', 'new-folder', { type: 'newSpace', machine: machine.machine })] : []),
+					...(reachable ? [] : [textPart('state', 'state', stateWord(machine.state))]),
+					...(reachable ? [actionPart('New Space', 'new-folder', { type: 'newSpace', machine: machine.machine })] : []),
+					...(away ? [actionPart('Log in in a terminal', 'log-in', { type: 'loginMachine', machine: machine.machine ?? '' })] : []),
 				],
 			},
 			{ key: 'spaces', tag: 'div', className: 'spaces', children: () => machine.spaces.map((space) => spacePart(machine, space)) },
 			...(machine.rows.length > 0 ? [rowsPart(machine.rows)] : emptyText === null ? [] : [textPart('empty', 'empty', emptyText, 'div')]),
 		],
 	};
+}
+
+/** The word for a machine's state in the list; `connected` is not named. */
+function stateWord(state: MachineState): string {
+	return state === 'needs_login' ? 'needs login' : state;
 }
 
 /** The lines of the terminals under a tab, or of a machine. */

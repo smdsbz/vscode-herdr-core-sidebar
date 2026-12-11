@@ -4,6 +4,8 @@ import { HcWatcher } from './hc/watch';
 import { terminalDisplay } from './terminal/display';
 import { TerminalManager } from './terminal/manager';
 import { TerminalNotifier } from './terminal/notifier';
+import { HcInstaller } from './view/installer';
+import { HcMachines } from './view/machines';
 import type { ThemeFacts } from './view/protocol';
 import { TerminalsView, VIEW_ID } from './view/provider';
 
@@ -16,19 +18,25 @@ export function activate(context: vscode.ExtensionContext): void {
 	const manager = new TerminalManager(watcher, display, log);
 	const notifier = new TerminalNotifier(watcher, manager);
 	const editor = new LayoutEditor(watcher, display, log);
-	const view = new TerminalsView(context.extensionUri, watcher, manager, editor, theme, log);
+	const machines = new HcMachines(watcher);
+	const installer = new HcInstaller(() => watcher.refresh(), log);
+	const view = new TerminalsView(context.extensionUri, watcher, manager, editor, theme, installer, machines, log);
 
 	context.subscriptions.push(
 		output,
 		watcher,
 		manager,
 		notifier,
+		machines,
+		installer,
 		vscode.window.registerWebviewViewProvider(VIEW_ID, view),
 		vscode.commands.registerCommand('herdr-core-sidebar.refresh', () => watcher.refresh()),
+		vscode.commands.registerCommand('herdr-core-sidebar.addMachine', () => view.addMachine()),
 		// What clicking a row does, by address. Not in the Command Palette: it takes the address.
 		vscode.commands.registerCommand('herdr-core-sidebar.openTerminal', (address: string) => manager.open(address)),
 		watcher.onDidChange(() => view.schedule()),
 		watcher.onDidChangeState(() => view.schedule()),
+		installer.onDidChange(() => view.schedule()),
 		vscode.workspace.onDidChangeWorkspaceFolders(() => view.schedule()),
 		vscode.window.onDidChangeActiveColorTheme(() => view.askTheme()),
 		vscode.workspace.onDidChangeConfiguration((event) => {

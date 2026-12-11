@@ -148,27 +148,37 @@ export class Agents {
 	}
 
 	/** Leaves no core and no state of this session behind. */
-	private async reset(): Promise<void> {
-		try {
-			this.hcRun(['server', 'stop']);
-		} catch {
-			// no core was running
-		}
-		// Only on Windows does `server status` answer without starting a core: elsewhere asking
-		// would start one, so the stopped core is given time to exit instead.
-		if (process.platform === 'win32') {
-			await until(() => {
-				try {
-					return !('pid' in (JSON.parse(this.hcRun(['server', 'status'])) as Record<string, unknown>));
-				} catch {
-					return true; // the core is not reachable any more
-				}
-			}, 'the core to stop', 20000);
-		} else {
-			await sleep(2000);
-		}
-		rmSync(sessionDir(), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+	private reset(): Promise<void> {
+		return stopCore(this.hc);
 	}
+}
+
+/**
+ * Stops this session's core if it runs, and leaves no state of it behind. Whoever started one, the
+ * agents or a watcher connecting to it, calls this once it is done: a core left running holds the
+ * session's folder, and with it the next run's reset.
+ */
+export async function stopCore(hc: string): Promise<void> {
+	const run = (args: string[]): string => execFileSync(hc, args, { env: { ...process.env, HC_SESSION: SESSION }, encoding: 'utf8' });
+	try {
+		run(['server', 'stop']);
+	} catch {
+		// no core was running
+	}
+	// Only on Windows does `server status` answer without starting a core: elsewhere asking
+	// would start one, so the stopped core is given time to exit instead.
+	if (process.platform === 'win32') {
+		await until(() => {
+			try {
+				return !('pid' in (JSON.parse(run(['server', 'status'])) as Record<string, unknown>));
+			} catch {
+				return true; // the core is not reachable any more
+			}
+		}, 'the core to stop', 20000);
+	} else {
+		await sleep(2000);
+	}
+	rmSync(sessionDir(), { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 
 function sessionDir(): string {

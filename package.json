@@ -79,6 +79,12 @@
 				"icon": "$(refresh)"
 			},
 			{
+				"command": "herdr-core-sidebar.addMachine",
+				"title": "Add Machine",
+				"category": "herdr-core sidebar",
+				"icon": "$(add)"
+			},
+			{
 				"command": "herdr-core-sidebar.openTerminal",
 				"title": "Open Terminal",
 				"category": "herdr-core sidebar"
@@ -87,14 +93,23 @@
 		"menus": {
 			"view/title": [
 				{
+					"command": "herdr-core-sidebar.addMachine",
+					"when": "view == herdr-core-sidebar.terminals",
+					"group": "navigation@1"
+				},
+				{
 					"command": "herdr-core-sidebar.refresh",
 					"when": "view == herdr-core-sidebar.terminals",
-					"group": "navigation"
+					"group": "navigation@2"
 				}
 			],
 			"commandPalette": [
 				{
 					"command": "herdr-core-sidebar.refresh",
+					"when": "view == herdr-core-sidebar.terminals"
+				},
+				{
+					"command": "herdr-core-sidebar.addMachine",
 					"when": "view == herdr-core-sidebar.terminals"
 				},
 				{

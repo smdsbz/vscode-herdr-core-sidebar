@@ -1,4 +1,4 @@
-import type { Dot } from '../hc/types';
+import type { Dot, MachineState } from '../hc/types';
 
 /** The colors of a terminal in the workbench, as its webview measures them. */
 export interface ThemeFacts {
@@ -69,15 +69,18 @@ export interface MachineView {
 	/** Null for this computer. */
 	machine: string | null;
 	title: string;
-	/** Whether hc reaches it now. A machine that is away offers no new space. */
-	connected: boolean;
+	/** Whether and how hc reaches it now. Only a connected machine offers a new space. */
+	state: MachineState;
+	/** Why hc says it cannot reach it now, shown as the line's tooltip. */
+	why: string | null;
 	spaces: SpaceView[];
 	/** Its terminals that are in no space. */
 	rows: RowView[];
 }
 
 export interface ViewState {
-	connection: { state: 'connecting' | 'ready' | 'error'; detail: string };
+	/** `missing` when no hc was found: the sidebar offers to install it. */
+	connection: { state: 'connecting' | 'ready' | 'error'; detail: string; missing?: boolean; installing?: boolean };
 	/** What is listed: empty when every terminal is, else the project folders. */
 	scope: string;
 	/** Nothing while hc is not connected: there are no machines to show yet. */
@@ -100,4 +103,10 @@ export type FromWebviewMessage =
 	| { type: 'deleteTab'; place: Place }
 	| { type: 'split'; place: Place; paneId: string; direction: 'right' | 'down' }
 	/** Ends the terminal; its pane leaves the layout when it has one. */
-	| { type: 'deleteTerminal'; address: string };
+	| { type: 'deleteTerminal'; address: string }
+	/** Runs hc's installer, offered when no hc was found. */
+	| { type: 'install' }
+	/** Adds a machine by the address ssh reaches it at; the sidebar asks for it. */
+	| { type: 'addMachine' }
+	/** The terminal where hc asks the person to log in to that machine. */
+	| { type: 'loginMachine'; machine: string };

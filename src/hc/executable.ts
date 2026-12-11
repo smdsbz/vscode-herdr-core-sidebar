@@ -6,6 +6,18 @@ import { delimiter, join } from 'node:path';
 const NAMES = process.platform === 'win32' ? ['hc.exe', 'herdr-core.exe'] : ['hc', 'herdr-core'];
 
 /**
+ * No hc was found anywhere the extension looks: the one failure the sidebar can
+ * fix by itself, by installing herdr-core. Any other way of missing hc (an
+ * `executable` setting pointing nowhere among them) is a different error.
+ */
+export class HcNotFoundError extends Error {
+	constructor() {
+		super('hc was not found on this computer.');
+		this.name = 'HcNotFoundError';
+	}
+}
+
+/**
  * Where `hc` is: the setting, then PATH, then herdr-core's default install
  * folder (a remote extension host's PATH often lacks `~/.local/bin`).
  */
@@ -35,7 +47,7 @@ export async function resolveHc(override: string | undefined): Promise<string> {
 			return candidate;
 		}
 	}
-	throw new Error('hc was not found. Install herdr-core, or set herdr-core-sidebar.executable to its hc.');
+	throw new HcNotFoundError();
 }
 
 function defaultLocations(): string[] {

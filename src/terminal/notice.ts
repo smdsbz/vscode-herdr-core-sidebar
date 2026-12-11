@@ -75,6 +75,6 @@ export function goneMessage(subject: string): string {
  * A notification turns "[x](command:…)" into a link that runs when clicked, and the agent's words are
  * the agent's: a zero-width space keeps "](" from forming a link, and is not seen.
  */
-function asTyped(text: string): string {
+export function asTyped(text: string): string {
 	return text.replace(/\]\(/g, ']\u200B(');
 }
