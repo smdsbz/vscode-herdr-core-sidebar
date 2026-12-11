@@ -1,7 +1,7 @@
 import { layoutTab, type Rect, type TabLayout } from '../hc/layout';
 import { reportOf, spaceName, tabName, terminalName } from '../hc/names';
 import { folderName, isInside, type PathCase } from '../hc/paths';
-import { SPACE_LABEL, TAB_LABEL, WHERE_LABEL, agentOf, currentFolder, isRecord, machineOf, statusDot, statusWord, urgentDot, type JsonRecord, type MachineInfo, type Terminal } from '../hc/types';
+import { SPACE_LABEL, TAB_LABEL, WHERE_LABEL, agentOf, currentFolder, isRecord, machineOf, seenTurn, statusDot, statusWord, urgentDot, type JsonRecord, type MachineInfo, type Terminal } from '../hc/types';
 import type { ItemView, MachineView, PaneView, SpaceView, TabView } from './protocol';
 
 export interface ScopeFolder {
@@ -22,6 +22,8 @@ export interface ModelInput {
 	caseMode: PathCase;
 	open: ReadonlySet<string>;
 	home: string;
+	/** The last turn a person looked at each terminal; null when nothing is known. The `herdr.seen` label alone, when left out. */
+	seen?: (t: Terminal) => number | null;
 }
 
 interface TabEntry {
@@ -45,6 +47,7 @@ export function buildMachines(input: ModelInput): MachineView[] {
 	const scoped = paths.length > 0;
 	const live = input.terminals.filter((t) => t.state === 'live');
 	const all = new Map(input.terminals.map((t) => [t.address, t]));
+	const seen = input.seen ?? seenTurn;
 
 	const listed = (t: Terminal): boolean => {
 		if (!scoped) {
@@ -125,7 +128,7 @@ export function buildMachines(input: ModelInput): MachineView[] {
 		}
 	}
 
-	const item = (address: string): Described => describe(address, all.get(address), input.home, input.open.has(address));
+	const item = (address: string): Described => describe(address, all.get(address), input.home, input.open.has(address), seen);
 	const views: MachineView[] = [];
 	for (const machine of order) {
 		const info = machine === null ? null : input.machines.find((candidate) => candidate.name === machine);
@@ -166,7 +169,7 @@ export function buildMachines(input: ModelInput): MachineView[] {
 				spaceId: idOf(entry.space),
 				tabId: idOf(entry.tab),
 				title: tabName(entry.tab, terminals, entry.tabIndex),
-				dot: urgentDot(terminals.map(statusDot)),
+				dot: urgentDot(terminals.map((t) => statusDot(t, seen(t)))),
 				panes: drawn ? panes : [],
 				rows: [
 					...(drawn ? [] : panes.flatMap((pane) => (pane.address === null ? [] : [{ address: pane.address, paneId: pane.paneId }]))),
@@ -240,7 +243,7 @@ interface Described extends ItemView {
 	row: string;
 }
 
-function describe(address: string, t: Terminal | undefined, home: string, open: boolean): Described {
+function describe(address: string, t: Terminal | undefined, home: string, open: boolean, seen: (t: Terminal) => number | null): Described {
 	let label: string;
 	let sub: string;
 	let row: string;
@@ -260,7 +263,7 @@ function describe(address: string, t: Terminal | undefined, home: string, open: 
 		sub = label !== folder ? folder : agent !== label ? agent : '';
 		row = lineTitle(folder, text(t.name) || reportOf(t) || agent || address);
 	}
-	return { label, sub, row, dot: statusDot(t), tooltip: tooltip(address, t), open };
+	return { label, sub, row, dot: statusDot(t, t ? seen(t) : null), tooltip: tooltip(address, t), open };
 }
 
 /** "folder / name", as herdr-app's titles read "space / tab"; a name that repeats the folder stands alone. */

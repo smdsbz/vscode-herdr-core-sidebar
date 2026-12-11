@@ -6,6 +6,7 @@ import { terminalDisplay } from '../../terminal/display';
 import { TerminalManager } from '../../terminal/manager';
 import { TerminalNotifier } from '../../terminal/notifier';
 import { HcWatcher } from '../../hc/watch';
+import { SEEN_LABEL, statusDot, type Dot, type Terminal } from '../../hc/types';
 import { Agents, sleep, Toasts, until } from './harness';
 
 const DISMISS = 'Dismiss';
@@ -45,7 +46,7 @@ suite('herdr-core sidebar', () => {
 
 		suiteSetup(() => {
 			watcher = new HcWatcher(() => {});
-			manager = new TerminalManager(watcher, () => terminalDisplay({ fg: null, bg: null, cursor: null }));
+			manager = new TerminalManager(watcher, () => terminalDisplay({ fg: null, bg: null, cursor: null }), () => {});
 			notifier = new TerminalNotifier(watcher, manager);
 			watcher.start();
 			return until(() => watcher.state.kind === 'ready', 'the core');
@@ -155,7 +156,7 @@ suite('herdr-core sidebar', () => {
 				.then((started) => {
 					program = started;
 					watcher = new HcWatcher(() => {});
-					manager = new TerminalManager(watcher, () => terminalDisplay({ fg: null, bg: null, cursor: null }));
+					manager = new TerminalManager(watcher, () => terminalDisplay({ fg: null, bg: null, cursor: null }), () => {});
 					watcher.start();
 					return until(() => watcher.state.kind === 'ready' && says('Fix login'), 'the core and what the agent says');
 				});
@@ -181,6 +182,101 @@ suite('herdr-core sidebar', () => {
 		test('is called by its program when no agent runs in it', async () => {
 			manager.open(program);
 			await until(() => tabOf(program)?.name === `${SHELL} (${program})`, 'the tab to be named by its program');
+		});
+	});
+
+	suite('a turn the person has not looked at', () => {
+		const KEY = 'unseen';
+		const FOLDER = tmpdir();
+		let watcher: HcWatcher;
+		let manager: TerminalManager;
+		let address: string;
+		/** A terminal with no agent, to have in front instead. */
+		let other: string;
+		const record = (): Terminal | undefined => watcher.store.get(address);
+		const dot = (): Dot | undefined => {
+			const t = record();
+			return t && watcher.state.kind === 'ready' ? statusDot(t, manager.seen.of(t)) : undefined;
+		};
+		/** What hc says was seen, as the manager's own connection tells it. */
+		const label = (): string | undefined => record()?.labels[SEEN_LABEL];
+		const front = (of: string): boolean => vscode.window.activeTerminal?.name.endsWith(` (${of})`) === true;
+
+		suiteSetup(function () {
+			this.timeout(60000);
+			return agents
+				.nameless(KEY, FOLDER, 'working|Run the checks')
+				.then((started) => {
+					address = started;
+					return agents.program(FOLDER);
+				})
+				.then((started) => {
+					other = started;
+					watcher = new HcWatcher(() => {});
+					manager = new TerminalManager(watcher, () => terminalDisplay({ fg: null, bg: null, cursor: null }), () => {});
+					watcher.start();
+					return until(() => watcher.state.kind === 'ready' && record()?.status?.msg === 'Run the checks', 'the core and what the agent says');
+				});
+		});
+
+		suiteTeardown(() => {
+			for (const terminal of vscode.window.terminals) {
+				terminal.dispose();
+			}
+			manager.dispose();
+			watcher.dispose();
+		});
+
+		test('is done until the terminal is opened: then the turn is seen, as hc tells every client', async () => {
+			agents.say(KEY, 'done|All checks pass');
+			await until(() => record()?.status?.state === 'done' && record()?.turn === 1, 'the turn to end');
+			assert.equal(dot(), 'done');
+			manager.open(address);
+			await until(() => label() === '1', 'the turn to be seen');
+			assert.equal(dot(), 'idle');
+			assert.equal(vscode.window.terminals.find((terminal) => terminal.name.endsWith(` (${address})`))?.name, `fake-agent · All checks pass (${address})`, 'the dot alone changed');
+		});
+
+		test('is done again after a turn that ended in front of nobody, until the terminal is opened', async () => {
+			manager.open(other);
+			await until(() => front(other), 'the other terminal in front');
+			agents.say(KEY, 'working');
+			await until(() => record()?.status?.state === 'working', 'the agent working');
+			agents.say(KEY, 'done|Checks pass again');
+			await until(() => record()?.status?.state === 'done' && record()?.turn === 2, 'the second turn to end');
+			assert.equal(dot(), 'done');
+			manager.open(address);
+			await until(() => label() === '2', 'the second turn to be seen');
+			assert.equal(dot(), 'idle');
+		});
+
+		test('is done again once another client marks it unread, until the terminal is opened', async () => {
+			manager.open(other);
+			await until(() => front(other), 'the other terminal in front');
+			await watcher.call('terminal.label', { terminal: address, labels: { [SEEN_LABEL]: '1' } });
+			await until(() => label() === '1' && dot() === 'done', 'the lower label');
+			manager.open(address);
+			await until(() => label() === '2', 'seen again');
+			assert.equal(dot(), 'idle');
+		});
+
+		test('is not held against an agent that had finished before it was listed', async () => {
+			const late = await agents.nameless('late', FOLDER, 'working');
+			await until(() => watcher.store.get(late)?.status?.state === 'working', 'the late agent working');
+			agents.say('late', 'done');
+			await until(() => watcher.store.get(late)?.status?.state === 'done' && watcher.store.get(late)?.turn === 1, 'the late agent to finish');
+			const fresh = new HcWatcher(() => {});
+			const itsManager = new TerminalManager(fresh, () => terminalDisplay({ fg: null, bg: null, cursor: null }), () => {});
+			fresh.start();
+			try {
+				await until(() => fresh.state.kind === 'ready', 'a second connection');
+				const t = fresh.store.get(late);
+				assert.equal(t?.labels[SEEN_LABEL], undefined, 'no client has shared it');
+				assert.equal(t && statusDot(t, itsManager.seen.of(t)), 'idle');
+			} finally {
+				itsManager.dispose();
+				fresh.dispose();
+			}
 		});
 	});
 

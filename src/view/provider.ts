@@ -93,6 +93,7 @@ export class TerminalsView implements vscode.WebviewViewProvider {
 				caseMode: caseModeFor(process.platform),
 				open: this.terminals.openAddresses(),
 				home: homeFolder(),
+				seen: (t) => this.terminals.seen.of(t),
 			}),
 		};
 		this.last = stateView;

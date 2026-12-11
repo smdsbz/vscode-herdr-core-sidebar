@@ -13,7 +13,7 @@ export function activate(context: vscode.ExtensionContext): void {
 	const theme: { facts: ThemeFacts } = { facts: { fg: null, bg: null, cursor: null } };
 	const display = () => terminalDisplay(theme.facts);
 	const watcher = new HcWatcher(log);
-	const manager = new TerminalManager(watcher, display);
+	const manager = new TerminalManager(watcher, display, log);
 	const notifier = new TerminalNotifier(watcher, manager);
 	const editor = new LayoutEditor(watcher, display, log);
 	const view = new TerminalsView(context.extensionUri, watcher, manager, editor, theme, log);

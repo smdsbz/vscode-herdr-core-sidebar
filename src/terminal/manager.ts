@@ -2,6 +2,9 @@ import * as vscode from 'vscode';
 import type { Display } from '../hc/connection';
 import { terminalName } from '../hc/names';
 import { homeFolder } from '../hc/paths';
+import { SeenLog } from '../hc/seen';
+import type { EventParams } from '../hc/store';
+import { SEEN_LABEL, type Terminal } from '../hc/types';
 import type { HcWatcher } from '../hc/watch';
 import { HcTerminalPty } from './pty';
 
@@ -16,6 +19,10 @@ export class TerminalManager implements vscode.Disposable {
 	private readonly disposables: vscode.Disposable[];
 	private readonly attachEmitter = new vscode.EventEmitter<string>();
 	private readonly detachEmitter = new vscode.EventEmitter<string>();
+	/** What the person has seen of each terminal, as every Herdr client shares it. */
+	readonly seen = new SeenLog();
+	/** The core terminal of the VS Code terminal in front, when it is one of these. */
+	private active: string | null = null;
 
 	/** A VS Code terminal was attached to a core terminal. */
 	readonly onDidAttach = this.attachEmitter.event;
@@ -25,19 +32,28 @@ export class TerminalManager implements vscode.Disposable {
 	constructor(
 		private readonly watcher: HcWatcher,
 		private readonly display: () => Display,
+		private readonly log: (message: string) => void,
 	) {
 		this.disposables = [
 			this.attachEmitter,
 			this.detachEmitter,
 			vscode.window.onDidCloseTerminal((terminal) => this.forget(terminal)),
-			vscode.window.onDidChangeActiveTerminal((terminal) => {
-				for (const session of this.sessions.values()) {
-					if (session.terminal === terminal) {
-						session.pty.activate();
-					}
+			vscode.window.onDidChangeActiveTerminal((terminal) => this.activated(terminal)),
+			vscode.window.onDidChangeWindowState((state) => {
+				if (state.focused) {
+					this.look(this.active);
 				}
 			}),
 			watcher.onDidChange(() => this.updateNames()),
+			watcher.onTerminalEvent((event) => this.noted(event)),
+			watcher.onDidReplaceTerminals(() => {
+				this.seen.replaced();
+				for (const t of this.watcher.store.all()) {
+					if (t.state === 'live') {
+						this.seen.listed(t);
+					}
+				}
+			}),
 		];
 	}
 
@@ -45,6 +61,7 @@ export class TerminalManager implements vscode.Disposable {
 		const existing = this.sessions.get(address);
 		if (existing && existing.terminal.exitStatus === undefined) {
 			existing.terminal.show();
+			this.look(address);
 			return;
 		}
 		const name = this.nameOf(address);
@@ -53,6 +70,7 @@ export class TerminalManager implements vscode.Disposable {
 		this.sessions.set(address, { terminal, pty });
 		this.attachEmitter.fire(address);
 		terminal.show();
+		this.look(address);
 		this.watcher.changed();
 	}
 
@@ -99,9 +117,72 @@ export class TerminalManager implements vscode.Disposable {
 		for (const [address, session] of this.sessions) {
 			if (session.terminal === terminal) {
 				this.sessions.delete(address);
+				if (this.active === address) {
+					this.active = null;
+				}
 				this.detachEmitter.fire(address);
 				this.watcher.changed();
 			}
 		}
+	}
+
+	/** The person switched terminals in VS Code: the one in front is being looked at. */
+	private activated(terminal: vscode.Terminal | undefined): void {
+		this.active = null;
+		for (const [address, session] of this.sessions) {
+			if (session.terminal === terminal) {
+				session.pty.activate();
+				this.active = address;
+				this.look(address);
+			}
+		}
+	}
+
+	/** Keeps what is known of each terminal's seen turns; a turn that ends in front of the person is seen at once. */
+	private noted(event: EventParams): void {
+		const address = event.terminal;
+		if (!address) {
+			return;
+		}
+		if (event.type === 'removed') {
+			this.seen.forgot(address);
+			return;
+		}
+		const t = this.watcher.store.get(address);
+		if (t && (event.type === 'created' || event.type === 'restarted')) {
+			this.seen.listed(t);
+		} else if (event.type === 'labels') {
+			this.seen.told(address, t);
+		}
+		if (address === this.active && vscode.window.state.focused) {
+			this.look(address);
+		}
+	}
+
+	/**
+	 * The person looks at a terminal: the turn it is in is seen from now on, here and in every
+	 * client, as herdr-app's `herdr.seen` label says. The label is only ever raised.
+	 */
+	private look(address: string | null): void {
+		const t = address === null ? undefined : this.watcher.store.get(address);
+		if (address === null || !t || t.state !== 'live' || !t.status) {
+			return;
+		}
+		const turn = t.turn ?? 0;
+		if ((this.seen.of(t) ?? turn) >= turn) {
+			return;
+		}
+		this.seen.saw(address, turn);
+		this.watcher.changed();
+		this.watcher
+			.call<Terminal>('terminal.label', { terminal: address, labels: { [SEEN_LABEL]: String(turn) } })
+			.then(
+				(labeled) => this.seen.told(address, labeled),
+				(error: unknown) => {
+					this.seen.failed(address);
+					this.log(`could not mark ${address} as seen: ${error instanceof Error ? error.message : String(error)}`);
+					this.watcher.changed();
+				},
+			);
 	}
 }

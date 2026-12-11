@@ -32,8 +32,9 @@ const terminals = () => [
 	terminal('t14', { ...IN_PROJECT, labels: { 'herdr.space': 'spB', 'herdr.tab': 'tbD', where: 'docs / 1' } }),
 	// In the layout, but with no `where` label: its space is called after the folder it is in.
 	terminal('t15', { ...IN_PROJECT, cwd: `${PROJECT}\\notes`, labels: { 'herdr.space': 'spC', 'herdr.tab': 'tbE' }, foreground: { pid: 4, name: 'bash', argv: ['/bin/bash'], cwd: `${PROJECT}\\notes` } }),
-	terminal('t11', { ...IN_PROJECT, labels: { 'herdr.space': 'spZ', 'herdr.tab': 'tbZ', where: 'z / 2' }, status: { state: 'done', app: 'codex' } }),
-	terminal('t13', { ...IN_PROJECT, name: 'export', status: { state: 'done', app: 'agent-cli' } }),
+	// Agents whose last turn ended unseen: the label still tells of the turn before.
+	terminal('t11', { ...IN_PROJECT, turn: 1, labels: { 'herdr.space': 'spZ', 'herdr.tab': 'tbZ', 'herdr.seen': '0', where: 'z / 2' }, status: { state: 'done', app: 'codex' } }),
+	terminal('t13', { ...IN_PROJECT, name: 'export', turn: 1, labels: { 'herdr.seen': '0' }, status: { state: 'done', app: 'agent-cli' } }),
 	terminal('t9', { cwd: 'C:\\Users\\me' }),
 	terminal('t7', { ...IN_PROJECT, labels: { 'herdr.space': 'spZ', 'herdr.tab': 'tbZ' }, state: 'finished', exit_code: 0 }),
 	terminal('build-box/t9', { cwd: '/opt/x', name: 'builder' }),
@@ -162,6 +163,18 @@ test('terminals in no space are lines of their machine, the labelled ones first'
 		],
 		'a line reads "folder / name"; the machine above already says which machine it is on',
 	);
+});
+
+test('a finished turn is done until someone looks at it: in its line, its tab and its space', () => {
+	const agent = (seen: string) => terminal('t20', { ...IN_PROJECT, turn: 3, labels: { 'herdr.space': 'spS', 'herdr.tab': 'tbS', 'herdr.seen': seen }, status: { state: 'done', app: 'codex' } });
+	const doc = new Map<string, unknown>([['', { spaces: [{ id: 'spS', name: '', folder: PROJECT, tabs: [tab('tbS', '', 't20')] }] }]]);
+	const shown = (seen: string) => spaces(machines([PROJECT], doc, {}, [agent(seen)]), null)[0];
+	const unseen = shown('2');
+	assert.deepEqual([unseen.dot, unseen.tabs[0].dot, unseen.tabs[0].rows[0].dot], ['done', 'done', 'done']);
+	const seen = shown('3');
+	assert.deepEqual([seen.dot, seen.tabs[0].dot, seen.tabs[0].rows[0].dot], ['idle', 'idle', 'idle'], 'looked at: only the dot changes');
+	assert.equal(seen.tabs[0].rows[0].row, 'app / codex', 'its name stays');
+	assert.match(seen.tabs[0].rows[0].tooltip, /\ndone\n/, 'and so does what its agent said');
 });
 
 test('without a project every machine is a group: this one first, then the added ones', () => {

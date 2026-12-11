@@ -17,7 +17,7 @@ The numbered markers in the picture:
 - **Change the layout from the sidebar.** Start a space on any machine, add a tab, split a terminal to the right or down, rename, and close. It is the layout herdr-app keeps in hc, so both stay in step.
 - **The right terminals for the window.** With a project open you see its terminals; in a remote window you see the remote machine's; with nothing open you see them all.
 - **Always current.** The list follows hc's event stream, so terminals appear, change status and disappear as it happens. If the core restarts, the list and your open terminals reconnect on their own.
-- **Agent status at a glance.** The colored dot next to each terminal, tab and space is the status the program reported to hc (working, done, blocked or error).
+- **Agent status at a glance.** The colored dot next to each terminal, tab and space shows what its agent reported to hc (working, blocked or error), and whether you have looked at it since it last stopped working.
 - **Told when an agent needs you.** A terminal that is open in VS Code reports that it is blocked, has failed or is done: a notification says so, with a button that takes you to it.
 
 ## Requirements
@@ -56,10 +56,10 @@ Here no folder is open, so everything is listed, grouped by machine: two spaces 
 | Hollow | Running, and the program reports no status (a plain shell) |
 | Yellow | `working` |
 | Red | `blocked` or `error`: someone is needed |
-| Green | `done` |
-| Foreground color | `idle` |
+| Green | `done`: the agent stopped working, and nobody has looked since |
+| Foreground color | `idle`: at rest, or a turn somebody looked at |
 
-The status is whatever the program reported to hc. It is never guessed from the screen. A space shows the most urgent status of the terminals in it.
+The status is whatever the program reported to hc. It is never guessed from the screen. A space shows the most urgent status of the terminals in it. Looking at a terminal turns its green dot back to idle, here and in every Herdr client.
 
 ## Changing the layout
 
@@ -102,6 +102,7 @@ A herdr-app tab is listed when one of its terminals is in the workspace, or when
     In the picture: **1** the list calls the terminal `claude · Running tests`: the agent, then what it reports. Its box is narrow, so there the name is cut short with `…`. **2** its tab adds the address, `claude · Running tests (t2)`. **3** the quick pick lists every open terminal under the name of its tab. The list calls a terminal by the name given in hc, as `review`; else by its agent and what it reports; else by the program it runs, as `bash`, with its folder on the line under it. A name typed into a tab by hand lasts until the list's name changes.
 
 - **The program keeps running.** Closing the VS Code tab only detaches you. What runs in the terminal stays alive in hc.
+- **A green dot goes away once you look.** `done` means the agent stopped working and nobody has looked since. Bringing its terminal to the front in VS Code, or looking at the agent in another Herdr client, turns the dot back to idle everywhere: hc keeps the last turn somebody looked at on the terminal, as its `herdr.seen` label.
 - **The last viewer to act sets the size.** This is hc's rule for every viewer: when you type in or resize the VS Code terminal, the terminal takes that size everywhere.
 - **Lost terminals.** If hc brings a terminal back after a loss (`hc keep`), the tab reconnects once its replacement shell is ready.
 

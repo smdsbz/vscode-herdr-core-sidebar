@@ -67,8 +67,7 @@ body {
 	background: var(--vscode-terminal-ansiGreen, #23d18b);
 }
 
-.dot.idle,
-.dot.other {
+.dot.idle {
 	background: var(--vscode-foreground);
 }
 

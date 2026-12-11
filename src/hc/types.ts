@@ -1,4 +1,4 @@
-export type Dot = 'none' | 'working' | 'blocked' | 'error' | 'done' | 'idle' | 'other';
+export type Dot = 'none' | 'working' | 'blocked' | 'error' | 'done' | 'idle';
 
 export interface Status {
 	state: string;
@@ -52,6 +52,8 @@ export interface Terminal {
 export const SPACE_LABEL = 'herdr.space';
 export const TAB_LABEL = 'herdr.tab';
 export const WHERE_LABEL = 'where';
+/** The last turn a person looked at a terminal, as every Herdr client shares it (herdr-app's `docs/labels.md`). */
+export const SEEN_LABEL = 'herdr.seen';
 /** The core document herdr-app keeps each machine's spaces, tabs and splits in. */
 export const LAYOUT_DOC = 'herdr-app';
 
@@ -115,7 +117,23 @@ export function statusWord(t: Terminal): string {
 	return t.status?.state ?? 'running';
 }
 
-export function statusDot(t: Terminal | undefined): Dot {
+/** What a terminal's `herdr.seen` label says; null when no client shares it, or it is no turn. */
+export function seenTurn(t: Terminal | undefined): number | null {
+	const value = t?.labels?.[SEEN_LABEL];
+	if (typeof value !== 'string' || value.trim() === '') {
+		return null;
+	}
+	const turn = Number(value);
+	return Number.isSafeInteger(turn) && turn >= 0 ? turn : null;
+}
+
+/**
+ * The dot of a terminal: what its program said, with what the person has seen of it. `blocked`,
+ * `error` and `working` are shown as said. Any other word is `done` while a turn has ended that
+ * nobody looked at, else `idle`, as herdr-app shows it: `seen` is the last turn a person looked
+ * at, and null when nothing is known, which is not held against the terminal.
+ */
+export function statusDot(t: Terminal | undefined, seen: number | null = seenTurn(t)): Dot {
 	if (!t || t.state !== 'live') {
 		return 'none';
 	}
@@ -126,15 +144,10 @@ export function statusDot(t: Terminal | undefined): Dot {
 			return 'blocked';
 		case 'error':
 			return 'error';
-		case 'done':
-			return 'done';
-		case 'idle':
-			return 'idle';
 		case undefined:
 			return 'none';
-		default:
-			return 'other';
 	}
+	return seen !== null && (t.turn ?? 0) > seen ? 'done' : 'idle';
 }
 
 /** The most urgent of several states, as herdr-app ranks a tab: blocked > error > done > working > idle. */
@@ -157,6 +170,5 @@ const URGENCY: Record<Dot, number> = {
 	done: 3,
 	working: 2,
 	idle: 1,
-	other: 1,
 	none: 0,
 };
