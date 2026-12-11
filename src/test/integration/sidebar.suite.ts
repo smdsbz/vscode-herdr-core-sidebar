@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { tmpdir } from 'node:os';
-import { basename } from 'node:path';
 import { suite, suiteSetup, suiteTeardown, test } from 'mocha';
 import * as vscode from 'vscode';
 import { terminalDisplay } from '../../terminal/display';
@@ -134,22 +133,32 @@ suite('herdr-core sidebar', () => {
 	suite('the tab of a terminal nobody named', () => {
 		const KEY = 'free';
 		const FOLDER = tmpdir();
+		/** What the shell the program below runs in is called, as its tab names it. */
+		const SHELL = process.platform === 'win32' ? 'sh.exe' : 'sh';
 		let watcher: HcWatcher;
 		let manager: TerminalManager;
 		let address: string;
+		let program: string;
 		/** The VS Code terminal that shows that core terminal, told by the address its name ends with. */
-		const tab = (): vscode.Terminal | undefined => vscode.window.terminals.find((terminal) => terminal.name.endsWith(` (${address})`));
+		const tabOf = (of: string): vscode.Terminal | undefined => vscode.window.terminals.find((terminal) => terminal.name.endsWith(` (${of})`));
+		const tab = (): vscode.Terminal | undefined => tabOf(address);
 		const says = (msg: string | undefined): boolean => watcher.store.get(address)?.status?.msg === msg;
 
 		suiteSetup(function () {
 			this.timeout(60000);
-			return agents.nameless(KEY, FOLDER, 'working|Fix login').then((started) => {
-				address = started;
-				watcher = new HcWatcher(() => {});
-				manager = new TerminalManager(watcher, () => terminalDisplay({ fg: null, bg: null, cursor: null }));
-				watcher.start();
-				return until(() => watcher.state.kind === 'ready' && says('Fix login'), 'the core and what the agent says');
-			});
+			return agents
+				.nameless(KEY, FOLDER, 'working|Fix login')
+				.then((started) => {
+					address = started;
+					return agents.program(FOLDER);
+				})
+				.then((started) => {
+					program = started;
+					watcher = new HcWatcher(() => {});
+					manager = new TerminalManager(watcher, () => terminalDisplay({ fg: null, bg: null, cursor: null }));
+					watcher.start();
+					return until(() => watcher.state.kind === 'ready' && says('Fix login'), 'the core and what the agent says');
+				});
 		});
 
 		suiteTeardown(() => {
@@ -162,11 +171,16 @@ suite('herdr-core sidebar', () => {
 
 		test('is what the list calls the terminal, and follows what its agent reports', async () => {
 			manager.open(address);
-			await until(() => tab()?.name === `Fix login (${address})`, 'the tab to be named as the list names it');
+			await until(() => tab()?.name === `fake-agent · Fix login (${address})`, 'the tab to be named as the list names it');
 			agents.say(KEY, 'working|Run the tests');
-			await until(() => tab()?.name === `Run the tests (${address})`, 'the tab to follow what the agent reports');
+			await until(() => tab()?.name === `fake-agent · Run the tests (${address})`, 'the tab to follow what the agent reports');
 			agents.say(KEY, 'idle');
-			await until(() => tab()?.name === `${basename(FOLDER)} (${address})`, 'the folder once the agent says nothing');
+			await until(() => tab()?.name === `fake-agent (${address})`, 'its app once the agent says nothing');
+		});
+
+		test('is called by its program when no agent runs in it', async () => {
+			manager.open(program);
+			await until(() => tabOf(program)?.name === `${SHELL} (${program})`, 'the tab to be named by its program');
 		});
 	});
 

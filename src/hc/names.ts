@@ -22,20 +22,27 @@ export function tabName(tab: JsonRecord, terminals: readonly Terminal[], index: 
 }
 
 /**
- * What a terminal is called in the list, and so on its VS Code tab: its name, else what its
- * agent reports doing, else the folder it is in, else the app it reports as or runs, else its
- * address. A finished one is called by its name, else its app, else its address.
+ * What a terminal is called in the list, and so on its VS Code tab: its name, else what its agent
+ * reports, else the app it reports as or runs, else the folder it is in, else its address. A
+ * finished one is called by its name, else its app, else its address.
  */
 export function terminalName(t: Terminal | undefined, address: string, home: string): string {
 	if (!t) {
 		return address;
 	}
 	const name = text(t.name);
+	const app = agentOf(t);
 	if (t.state !== 'live') {
-		return name || agentOf(t) || address;
+		return name || app || address;
 	}
 	const folder = currentFolder(t);
-	return name || text(t.status?.msg) || (folder ? folderName(folder, home) : '') || agentOf(t) || address;
+	return name || reportOf(t) || app || (folder ? folderName(folder, home) : '') || address;
+}
+
+/** What an agent reports, as a terminal is called by it: "<app> · <msg>"; nothing when it said nothing. */
+export function reportOf(t: Terminal): string {
+	const msg = text(t.status?.msg);
+	return msg ? [agentOf(t), msg].filter(Boolean).join(' · ') : '';
 }
 
 function text(value: unknown): string {

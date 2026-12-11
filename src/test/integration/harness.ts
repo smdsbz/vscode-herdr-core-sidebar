@@ -53,6 +53,8 @@ export type Report = Status | `${Status}|${string}`;
 /** Stand-in agents in an hc core of this run's own, told what to report through files. */
 export class Agents {
 	readonly address: Record<string, string> = {};
+	/** The terminals started without a name so far, oldest first. */
+	private readonly unnamed: string[] = [];
 
 	private readonly names: string[];
 
@@ -83,15 +85,25 @@ export class Agents {
 	}
 
 	/**
-	 * A stand-in agent that nobody named, in the given folder: such a terminal is called after
-	 * that folder once it says nothing. Returns its address.
+	 * A stand-in agent that nobody named, in the given folder: such a terminal is called by what
+	 * it reports, else by its app. Returns its address.
 	 */
 	async nameless(key: string, folder: string, report: Report): Promise<string> {
-		const known = new Set(Object.values(this.address));
 		this.say(key, report);
-		this.hcRun(['run', '--bg', '--cwd', folder, '--', SH, join(this.dir, 'fake-agent.sh'), this.controlOf(key)]);
+		return this.unnamedIn(folder, [SH, join(this.dir, 'fake-agent.sh'), this.controlOf(key)], 'the agent');
+	}
+
+	/** A terminal that runs no agent, in the given folder: it is called by its program. Returns its address. */
+	program(folder: string): Promise<string> {
+		return this.unnamedIn(folder, [SH, '-c', 'sleep 1000'], 'the program');
+	}
+
+	private async unnamedIn(folder: string, command: string[], what: string): Promise<string> {
+		this.hcRun(['run', '--bg', '--cwd', folder, '--', ...command]);
+		const known = new Set([...Object.values(this.address), ...this.unnamed]);
 		let address: string | undefined;
-		await until(() => (address = this.terminals().find((t) => !t.name && t.state === 'live' && !known.has(t.address))?.address) !== undefined, 'the agent to be listed');
+		await until(() => (address = this.terminals().find((t) => !t.name && t.state === 'live' && !known.has(t.address))?.address) !== undefined, `${what} to be listed`);
+		this.unnamed.push(address as string);
 		return address as string;
 	}
 

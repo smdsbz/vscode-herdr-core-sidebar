@@ -41,7 +41,7 @@ Below that the list has three levels, as herdr-app arranges them. Each row that 
 - **Machine row.** Marked with a monitor: `This computer`, or a machine added with `hc machine add`. Its new-folder button starts a new space there. A machine that hc cannot reach at the moment offers none.
 - **Space row.** Marked with an open folder. A place to work on that machine, usually one project. Its name is the one someone gave it, else the folder its first terminal is in. Its new-window button adds a tab to it, the pencil renames it, and the trash deletes it.
 - **Tab row.** Marked with a layout. A piece of work in the space, with a name or a number. Its dot shows the most urgent status among the tab's agents. The pencil renames it, and the trash closes it.
-- **Thumbnail.** Only a tab with more than one terminal on screen has one. Each box is one terminal in that tab, with its status dot, its name (or the folder it is in) and a second line with the folder or the program. A box with a highlighted border is already open in VS Code. Right-click a box to split it or to close that terminal.
+- **Thumbnail.** Only a tab with more than one terminal on screen has one. Each box is one terminal in that tab, with its status dot, its name (when nobody named it: its agent and what it reports, or its program) and a second line with the folder it is in. A box with a highlighted border is already open in VS Code. Right-click a box to split it or to close that terminal. A name too wide for its box is cut short with `…`, and so is one too wide for a line; hover to see the details.
 - **Rows under a tab.** A tab with a single terminal on screen has no thumbnail: that terminal is a line under the tab's row, `tools / db-migrate` below, and the terminals that belong to the tab but have no place on screen are lines under it, such as helpers started by one of its agents, or panes that are stacked or hidden. Right-click a line to close that terminal; the first line of such a tab can be split too.
 - **Loose terminals.** Lines under a machine: terminals that are in no space, for example anything started with `hc run`. They read `folder / name`.
 
@@ -99,7 +99,7 @@ A herdr-app tab is listed when one of its terminals is in the workspace, or when
 
     <img src="images/tab-names.png" alt="The sidebar list with three open terminals, the terminal panel with their three tabs, and the quick pick listing them under the same names" width="960">
 
-    In the picture: **1** the list calls the terminal `Running tests`; **2** its tab adds the address, `Running tests (t2)`; **3** the quick pick lists every open terminal under the name of its tab. A name typed into a tab by hand lasts until the list's name changes.
+    In the picture: **1** the list calls the terminal `claude · Running tests`: the agent, then what it reports. Its box is narrow, so there the name is cut short with `…`. **2** its tab adds the address, `claude · Running tests (t2)`. **3** the quick pick lists every open terminal under the name of its tab. The list calls a terminal by the name given in hc, as `review`; else by its agent and what it reports; else by the program it runs, as `bash`, with its folder on the line under it. A name typed into a tab by hand lasts until the list's name changes.
 
 - **The program keeps running.** Closing the VS Code tab only detaches you. What runs in the terminal stays alive in hc.
 - **The last viewer to act sets the size.** This is hc's rule for every viewer: when you type in or resize the VS Code terminal, the terminal takes that size everywhere.

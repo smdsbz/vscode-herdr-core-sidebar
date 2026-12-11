@@ -80,7 +80,7 @@ test('a tab is its thumbnail, named by the labels when nobody named it; helpers 
 		first.panes.map((pane) => [pane.address, pane.paneId, pane.label, pane.sub, pane.dot, pane.open, pane.x, pane.w]),
 		[
 			['t2', 'p-t2', 'review', 'app', 'working', false, 0, 0.5],
-			['t3', 'p-t3', 'src', 'bash', 'none', true, 0.5, 0.5],
+			['t3', 'p-t3', 'bash', 'src', 'none', true, 0.5, 0.5],
 		],
 		'a tab\u{2019}s arrangement is drawn: the two panes side by side',
 	);
@@ -127,6 +127,28 @@ test('of a stack, the terminal on screen is the first line and the one under it 
 			['t3', 'p-t3', 'src / bash'],
 			['t2', null, 'app / review'],
 		],
+	);
+});
+
+test('a terminal nobody named is called by its program, after what its agent reports', () => {
+	const unnamed = [
+		terminal('t20', { ...IN_PROJECT, status: { state: 'working', app: 'claude', msg: 'Reading src' } }),
+		terminal('t21', { ...IN_PROJECT, cwd: `${PROJECT}\\src`, argv: ['npm'] }),
+	];
+	const doc = new Map<string, unknown>([['', { spaces: [{ id: 'spU', name: '', folder: PROJECT, tabs: [tab('tbU', '', 't20', 't21')] }] }]]);
+	assert.deepEqual(
+		spaces(machines([PROJECT], doc, {}, unnamed), null)[0].tabs[0].panes.map((pane) => [pane.label, pane.sub]),
+		[
+			['claude · Reading src', 'app'],
+			['npm', 'src'],
+		],
+		'a box is called by its agent and what it reports, else by its program; the line under it says the folder',
+	);
+	const lines = machines([], NO_DOCS, {}, unnamed)[0].rows;
+	assert.deepEqual(
+		lines.filter((row) => unnamed.some((t) => t.address === row.address)).map((row) => row.row),
+		['app / claude · Reading src', 'src / npm'],
+		'a line reads "folder / " and the name its box would have',
 	);
 });
 

@@ -1,5 +1,5 @@
 import { layoutTab, type Rect, type TabLayout } from '../hc/layout';
-import { spaceName, tabName, terminalName } from '../hc/names';
+import { reportOf, spaceName, tabName, terminalName } from '../hc/names';
 import { folderName, isInside, type PathCase } from '../hc/paths';
 import { SPACE_LABEL, TAB_LABEL, WHERE_LABEL, agentOf, currentFolder, isRecord, machineOf, statusDot, statusWord, urgentDot, type JsonRecord, type MachineInfo, type Terminal } from '../hc/types';
 import type { ItemView, MachineView, PaneView, SpaceView, TabView } from './protocol';
@@ -258,7 +258,7 @@ function describe(address: string, t: Terminal | undefined, home: string, open: 
 		const folder = cwd ? folderName(cwd, home) : '';
 		label = terminalName(t, address, home);
 		sub = label !== folder ? folder : agent !== label ? agent : '';
-		row = lineTitle(folder, text(t.name) || text(t.status?.msg) || agent || address);
+		row = lineTitle(folder, text(t.name) || reportOf(t) || agent || address);
 	}
 	return { label, sub, row, dot: statusDot(t), tooltip: tooltip(address, t), open };
 }
