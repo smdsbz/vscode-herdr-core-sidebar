@@ -133,6 +133,7 @@ A terminal that is open in VS Code tells you when its agent needs you. When the 
 It names the terminal by the name given in hc, else by the program it runs, then its address. After the colon comes what the agent reported to hc; when it said nothing, the notification ends at the status.
 
 - **Only terminals open in VS Code, and only a change.** Terminals that are just listed tell nothing. Nor does a status that stays the same, or one the terminal already had when you opened it. An agent that goes back to work and gets blocked again is news again.
+- **Nothing about the terminal you are at.** While VS Code has the focus and the terminal's tab is the one in front, its changes are not told: you are there to see them. VS Code does not say where in the window the focus is, so a tab in front counts as looked at even while you type in an editor.
 - **Dismiss** closes the notification, as its × does. **Go to terminal** brings the terminal's tab to the front, or opens the terminal again if that tab was closed. If the terminal is gone from hc by then, a notification says so instead.
 - **They wait while you are elsewhere.** A notification hides itself after 10 seconds (12 for a warning) once VS Code has the focus. While another window has the focus it stays on screen, and once hidden it remains in the Notification Center, behind the bell in the status bar.
 

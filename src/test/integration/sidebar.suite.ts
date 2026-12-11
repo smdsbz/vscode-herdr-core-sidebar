@@ -13,7 +13,7 @@ import { isRecord, SEEN_LABEL, statusDot, WHERE_LABEL, type Dot, type JsonRecord
 import { SidebarActions } from '../../view/actions';
 import { HcInstaller } from '../../view/installer';
 import { HcMachines } from '../../view/machines';
-import { Agents, sleep, Toasts, until } from './harness';
+import { Agents, sleep, Toasts, until, WindowFocus, type Report } from './harness';
 
 const DISMISS = 'Dismiss';
 const GO_TO_TERMINAL = 'Go to terminal';
@@ -103,6 +103,8 @@ suite('herdr-core sidebar', () => {
 		});
 
 		test('is opened again by Go to terminal once its tab was closed', async () => {
+			manager.open(agents.address.beta);
+			await until(() => inFront('beta'), 'beta in front');
 			agents.say('alpha', 'working');
 			await until(() => word('alpha') === 'working', 'alpha working');
 			let choose: ((button: string) => void) | undefined;
@@ -118,6 +120,8 @@ suite('herdr-core sidebar', () => {
 		});
 
 		test('is gone from hc when Go to terminal is chosen: that is told, and nothing is opened', async () => {
+			manager.open(agents.address.beta);
+			await until(() => inFront('beta'), 'beta in front');
 			agents.say('alpha', 'working');
 			await until(() => word('alpha') === 'working', 'alpha working');
 			let choose: ((button: string) => void) | undefined;
@@ -134,6 +138,96 @@ suite('herdr-core sidebar', () => {
 			assert.deepEqual(toasts.shown[0], { kind: 'error', message: `Could not open alpha (${agents.address.alpha}): the terminal no longer exists.`, buttons: [] });
 			assert.equal(attached('alpha').length, 0);
 			toasts.answer = undefined;
+		});
+	});
+
+	suite('the terminal the person is at', () => {
+		const KEY = 'watched';
+		const FOLDER = tmpdir();
+		let watcher: HcWatcher;
+		let manager: TerminalManager;
+		let notifier: TerminalNotifier;
+		let address: string;
+		/** A terminal with no agent, to have in front instead. */
+		let other: string;
+		const focus = new WindowFocus(vscode.window);
+		const word = (): string | undefined => watcher.store.get(address)?.status?.state;
+		const front = (of: string): boolean => vscode.window.activeTerminal?.name.endsWith(` (${of})`) === true;
+		/** The agent reports something else; the extension is given time to tell it. */
+		async function reports(report: Report): Promise<void> {
+			agents.say(KEY, report);
+			await until(() => word() === report.split('|')[0], `the agent to report "${report}"`);
+			await sleep(1000);
+		}
+
+		suiteSetup(function () {
+			this.timeout(60000);
+			// Whether the window really has the focus depends on where it was started: here it is said to.
+			focus.set(true);
+			return agents
+				.nameless(KEY, FOLDER, 'working|Run the tests')
+				.then((started) => {
+					address = started;
+					return agents.program(FOLDER);
+				})
+				.then((started) => {
+					other = started;
+					watcher = new HcWatcher(() => {});
+					manager = new TerminalManager(watcher, () => terminalDisplay({ fg: null, bg: null, cursor: null }), () => {});
+					notifier = new TerminalNotifier(watcher, manager);
+					watcher.start();
+					return until(() => watcher.state.kind === 'ready' && word() === 'working', 'the core and the agent working');
+				});
+		});
+
+		suiteTeardown(() => {
+			notifier.dispose();
+			for (const terminal of vscode.window.terminals) {
+				terminal.dispose();
+			}
+			manager.dispose();
+			watcher.dispose();
+			focus.restore();
+		});
+
+		test('is told nothing of its agent, done, blocked or failed: the person is there to see it', async () => {
+			manager.open(address);
+			await until(() => front(address), 'the terminal in front');
+			toasts.shown.length = 0;
+			await reports('done|All tests pass');
+			await reports('blocked|Allow this command?');
+			await reports('error|Tests failed');
+			assert.deepEqual(toasts.shown, []);
+		});
+
+		test('is told nothing of that later on either; the next change is told once another terminal is in front', async () => {
+			manager.open(other);
+			await until(() => front(other), 'the other terminal in front');
+			await sleep(1000);
+			assert.deepEqual(toasts.shown, []);
+			await reports('working');
+			await reports('done|All tests pass again');
+			await until(() => toasts.shown.length === 1, 'the notification');
+			assert.deepEqual(toasts.shown[0], { kind: 'info', message: `fake-agent (${address}) is done: All tests pass again`, buttons: [DISMISS, GO_TO_TERMINAL] });
+			toasts.shown.length = 0;
+		});
+
+		test('is told of the terminal in front while the window has not the focus: the person is elsewhere', async () => {
+			manager.open(address);
+			await until(() => front(address), 'the terminal in front');
+			focus.set(false);
+			await reports('working');
+			await reports('blocked|Need a decision');
+			await until(() => toasts.shown.length === 1, 'the notification');
+			assert.deepEqual(toasts.shown[0], { kind: 'warning', message: `fake-agent (${address}) is blocked: Need a decision`, buttons: [DISMISS, GO_TO_TERMINAL] });
+			toasts.shown.length = 0;
+		});
+
+		test('is told nothing once the window has the focus again', async () => {
+			focus.set(true);
+			await reports('working');
+			await reports('done|Finished in front of you');
+			assert.deepEqual(toasts.shown, []);
 		});
 	});
 

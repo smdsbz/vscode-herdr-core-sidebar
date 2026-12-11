@@ -85,6 +85,14 @@ export class TerminalManager implements vscode.Disposable {
 		return open;
 	}
 
+	/**
+	 * Whether the person is at that terminal: it is the one in front, and the window has the focus.
+	 * VS Code does not say where in the window the focus is, so a terminal in front counts as looked at.
+	 */
+	lookedAt(address: string): boolean {
+		return address === this.active && vscode.window.state.focused;
+	}
+
 	/** The colors or cell size a terminal is drawn with changed. */
 	updateDisplay(): void {
 		for (const session of this.sessions.values()) {
@@ -154,7 +162,7 @@ export class TerminalManager implements vscode.Disposable {
 		} else if (event.type === 'labels') {
 			this.seen.told(address, t);
 		}
-		if (address === this.active && vscode.window.state.focused) {
+		if (this.lookedAt(address)) {
 			this.look(address);
 		}
 	}

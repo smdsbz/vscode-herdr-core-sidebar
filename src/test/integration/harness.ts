@@ -232,3 +232,23 @@ export class Toasts {
 		}
 	}
 }
+
+/** The focus of the window, as a test needs it to be. What VS Code really says is put back by `restore`. */
+export class WindowFocus {
+	private readonly described: PropertyDescriptor | undefined;
+
+	constructor(window: typeof vscode.window) {
+		this.described = Object.getOwnPropertyDescriptor(window, 'state');
+	}
+
+	/** The extension is told the window has the focus, or that it has not. */
+	set(focused: boolean): void {
+		Object.defineProperty(vscode.window, 'state', { configurable: true, enumerable: true, get: () => ({ focused }) });
+	}
+
+	restore(): void {
+		if (this.described) {
+			Object.defineProperty(vscode.window, 'state', this.described);
+		}
+	}
+}
