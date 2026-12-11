@@ -31,6 +31,8 @@ export interface RowView extends ItemView {
 	address: string;
 	/** How the line names it: "folder / name". */
 	row: string;
+	/** Its pane, to split from, when the line is the tab's only one on screen; null for a terminal with no pane on screen. */
+	paneId: string | null;
 }
 
 /** A tab of a space on a machine: where a change is made. The machine is null for this one. */
@@ -40,7 +42,7 @@ export interface Place {
 	tabId?: string | null;
 }
 
-/** A tab of a herdr-app space, drawn as its split layout. */
+/** A tab of a herdr-app space. Split, it is drawn as its layout; with one pane on screen, it is lines. */
 export interface TabView {
 	key: string;
 	spaceId: string | null;
@@ -48,8 +50,9 @@ export interface TabView {
 	/** Given, else its number, as herdr-app calls it. */
 	title: string;
 	dot: Dot;
+	/** Its panes at their places, while it is drawn as its layout. */
 	panes: PaneView[];
-	/** Its terminals without a pane on screen: stacked, hidden, or helpers of its agents. */
+	/** The tab's one terminal on screen when it is lines, then its terminals without a pane on screen: stacked, hidden, or helpers of its agents. */
 	rows: RowView[];
 }
 

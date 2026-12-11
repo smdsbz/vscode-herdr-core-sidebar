@@ -1,6 +1,6 @@
 # herdr-core sidebar
 
-Pick a [herdr-core](https://herdr.dev/core) terminal from the Secondary Side Bar and drop straight into it. The list follows the layout [herdr-app](https://herdr.dev) keeps in hc: machines, their spaces, and tabs drawn as small thumbnails, so you can see at a glance which terminal is where, click the one you want, and change the layout without leaving VS Code.
+Pick a [herdr-core](https://herdr.dev/core) terminal from the Secondary Side Bar and drop straight into it. The list follows the layout [herdr-app](https://herdr.dev) keeps in hc: machines, their spaces, and their tabs, split ones drawn as small thumbnails, so you can see at a glance which terminal is where, click the one you want, and change the layout without leaving VS Code.
 
 <img src="images/overview.png" alt="VS Code with the herdr-core sidebar view in the Secondary Side Bar and a terminal open in the panel" width="960">
 
@@ -13,7 +13,7 @@ The numbered markers in the picture:
 ## Features
 
 - **A terminal list that stays out of your way.** The list lives in the Secondary Side Bar; a terminal opens as a regular tab in VS Code's own terminal panel, with everything that comes with it.
-- **Tabs as thumbnails.** Every herdr-app tab becomes one thumbnail. The boxes sit where the terminals sit in the real tab: a tab split left, top-right and bottom-right is drawn the same way, and clicking a box enters that terminal.
+- **Tabs as thumbnails.** A tab split into several terminals becomes one thumbnail. The boxes sit where the terminals sit in the real tab: a tab split left, top-right and bottom-right is drawn the same way, and clicking a box enters that terminal. A tab with a single terminal on screen is not drawn: its terminals are lines under the tab's row.
 - **Change the layout from the sidebar.** Start a space on any machine, add a tab, split a terminal to the right or down, rename, and close. It is the layout herdr-app keeps in hc, so both stay in step.
 - **The right terminals for the window.** With a project open you see its terminals; in a remote window you see the remote machine's; with nothing open you see them all.
 - **Always current.** The list follows hc's event stream, so terminals appear, change status and disappear as it happens. If the core restarts, the list and your open terminals reconnect on their own.
@@ -41,13 +41,13 @@ Below that the list has three levels, as herdr-app arranges them. Each row that 
 - **Machine row.** Marked with a monitor: `This computer`, or a machine added with `hc machine add`. Its new-folder button starts a new space there. A machine that hc cannot reach at the moment offers none.
 - **Space row.** Marked with an open folder. A place to work on that machine, usually one project. Its name is the one someone gave it, else the folder its first terminal is in. Its new-window button adds a tab to it, the pencil renames it, and the trash deletes it.
 - **Tab row.** Marked with a layout. A piece of work in the space, with a name or a number. Its dot shows the most urgent status among the tab's agents. The pencil renames it, and the trash closes it.
-- **Thumbnail.** Each box is one terminal in that tab, with its status dot, its name (or the folder it is in) and a second line with the folder or the program. A box with a highlighted border is already open in VS Code. Right-click a box to split it or to close that terminal.
-- **Rows under a thumbnail.** Terminals that belong to the tab but have no place on screen, such as helpers started by one of its agents, or panes that are stacked or hidden.
+- **Thumbnail.** Only a tab with more than one terminal on screen has one. Each box is one terminal in that tab, with its status dot, its name (or the folder it is in) and a second line with the folder or the program. A box with a highlighted border is already open in VS Code. Right-click a box to split it or to close that terminal.
+- **Rows under a tab.** A tab with a single terminal on screen has no thumbnail: that terminal is a line under the tab's row, `tools / db-migrate` below, and the terminals that belong to the tab but have no place on screen are lines under it, such as helpers started by one of its agents, or panes that are stacked or hidden. Right-click a line to close that terminal; the first line of such a tab can be split too.
 - **Loose terminals.** Lines under a machine: terminals that are in no space, for example anything started with `hc run`. They read `folder / name`.
 
-<img src="images/all-terminals.png" alt="The herdr-core sidebar view with no folder open: two machines, their spaces, tabs as thumbnails, and loose terminals" width="330">
+<img src="images/all-terminals.png" alt="The herdr-core sidebar view with no folder open: two machines, their spaces, tabs as thumbnails or lines, and loose terminals" width="330">
 
-Here no folder is open, so everything is listed, grouped by machine: two spaces on this computer, and one on a machine called `build-box`. `my-service / fix-login` is a helper of the first tab, so it sits under that tab's thumbnail. `my-service / scratch` is in no space, so it sits under its machine, where a space would.
+Here no folder is open, so everything is listed, grouped by machine: two spaces on this computer, and one on a machine called `build-box`. `my-service / fix-login` is a helper of the first tab, so it sits under that tab's thumbnail. `my-service / scratch` is in no space, so it sits under its machine, where a space would. `tools / db-migrate` is the one terminal on screen of its tab, so the tab has no thumbnail: the terminal is a line under the tab's row.
 
 ### Status dots
 
@@ -67,7 +67,7 @@ The status is whatever the program reported to hc. It is never guessed from the 
 | --- | --- |
 | Start a space | The new-folder button on a machine row, then type its name. Leave the name empty to call the space after the folder its first terminal starts in. |
 | Add a tab to a space | The new-window button on the space row. The tab starts with one terminal. |
-| Split a terminal | Right-click its box: **Split Right** or **Split Down**. |
+| Split a terminal | Right-click its box, or its line when it is the only terminal on screen in its tab: **Split Right** or **Split Down**. |
 | Rename a space or a tab | The pencil on its row. An empty name goes back to the automatic one. |
 | Close one terminal | Right-click its box or line: **Delete Terminal**. |
 | Close a tab or a space | The trash on its row. |

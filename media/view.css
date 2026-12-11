@@ -174,7 +174,7 @@ body {
 
 .thumb {
 	position: relative;
-	aspect-ratio: 16 / 10;
+	aspect-ratio: 16 / 9;
 	margin: 2px 0 4px 16px;
 }
 
@@ -246,7 +246,7 @@ button.pane:focus-visible {
 	}
 }
 
-@container (height < 40px) {
+@container (height < 44px) {
 	.pane .sub {
 		display: none;
 	}

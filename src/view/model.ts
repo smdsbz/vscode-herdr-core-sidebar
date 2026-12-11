@@ -159,14 +159,19 @@ export function buildMachines(input: ModelInput): MachineView[] {
 				const address = qualify(content.terminal, machine);
 				return address ? [address] : [];
 			});
+			// Only a split shows where its terminals sit: a tab with one pane on screen is lines, that terminal first.
+			const drawn = panes.length > 1;
 			const tab: TabView = {
 				key: `${String(entry.space.id ?? entry.spaceIndex)}\u0000${String(entry.tab.id ?? entry.tabIndex)}`,
 				spaceId: idOf(entry.space),
 				tabId: idOf(entry.tab),
 				title: tabName(entry.tab, terminals, entry.tabIndex),
 				dot: urgentDot(terminals.map(statusDot)),
-				panes,
-				rows: [...aside, ...tabHelpers.map((t) => t.address)].map((address) => ({ address, ...item(address) })),
+				panes: drawn ? panes : [],
+				rows: [
+					...(drawn ? [] : panes.flatMap((pane) => (pane.address === null ? [] : [{ address: pane.address, paneId: pane.paneId }]))),
+					...[...aside, ...tabHelpers.map((t) => t.address)].map((address) => ({ address, paneId: null })),
+				].map((line) => ({ ...line, ...item(line.address) })),
 			};
 			const group = bySpace.get(entry.space) ?? { tabs: [], terminals: [], index: entry.spaceIndex };
 			group.tabs.push(tab);
@@ -210,7 +215,7 @@ export function buildMachines(input: ModelInput): MachineView[] {
 				}
 			}
 		}
-		const rows = [...[...clusters.values()].flat(), ...rest.filter((t) => !clusterOf.has(t.address))].map((t) => ({ address: t.address, ...item(t.address) }));
+		const rows = [...[...clusters.values()].flat(), ...rest.filter((t) => !clusterOf.has(t.address))].map((t) => ({ address: t.address, paneId: null, ...item(t.address) }));
 
 		// A machine with nothing to show is listed only when a space could be started on it.
 		const startable = machine === null || Boolean(info?.connected && !info.temporary && !scoped);

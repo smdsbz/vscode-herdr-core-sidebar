@@ -224,7 +224,7 @@ function spacePart(machine: MachineView, space: SpaceView): Part {
 	};
 }
 
-/** A tab of a space, drawn as its split layout: its line, the thumbnail, then the terminals of its tab without a pane. */
+/** A tab of a space: its line, the thumbnail of its split layout where it has one, then the terminals of its tab as lines. */
 function tabPart(machine: MachineView, space: SpaceView, tab: TabView): Part {
 	const place: Place | null = space.spaceId !== null && tab.tabId !== null ? { machine: machine.machine, spaceId: space.spaceId, tabId: tab.tabId } : null;
 	return {
@@ -250,7 +250,7 @@ function tabPart(machine: MachineView, space: SpaceView, tab: TabView): Part {
 						: []),
 				],
 			},
-			{ key: 'thumb', tag: 'div', className: 'thumb', children: () => tab.panes.map(panePart) },
+			...(tab.panes.length > 0 ? [{ key: 'thumb', tag: 'div', className: 'thumb', children: () => tab.panes.map(panePart) }] : []),
 			...(tab.rows.length > 0 ? [rowsPart(tab.rows)] : []),
 		],
 	};
@@ -321,16 +321,19 @@ function panePart(pane: PaneView, at: number): Part {
 	};
 }
 
-/** A line: one terminal, named by where it is and what it is. */
+/** A line: one terminal, named by where it is and what it is. The tab's one pane on screen is one too, and keeps its pane's id. */
 function rowPart(row: RowView): Part {
 	return {
 		key: row.address,
 		tag: 'button',
 		className: 'row',
-		signature: JSON.stringify([row.tooltip, row.open]),
+		signature: JSON.stringify([row.tooltip, row.open, row.paneId]),
 		set: (node) => {
 			node.title = row.tooltip;
 			node.dataset.address = row.address;
+			if (row.paneId !== null) {
+				node.dataset.pane = row.paneId;
+			}
 			node.classList.toggle('open', row.open);
 		},
 		children: () => [dotPart(row.dot), textPart('title', 'title', row.row)],
@@ -373,8 +376,8 @@ list.addEventListener('contextmenu', (event) => {
 	event.preventDefault();
 	const address = target.dataset.address;
 	const remove: Entry = { label: 'Delete Terminal', icon: 'trash', message: { type: 'deleteTerminal', address } };
-	const tabNode = pane?.closest<HTMLElement>('.tab') ?? null;
-	const paneId = pane?.dataset.pane ?? '';
+	const tabNode = target.closest<HTMLElement>('.tab');
+	const paneId = target.dataset.pane ?? '';
 	const tabId = tabNode?.dataset.tab;
 	const spaceId = tabNode?.dataset.space;
 	// A pane can be split only when the layout says which tab of which space holds it.

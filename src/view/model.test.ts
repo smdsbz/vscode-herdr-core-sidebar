@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { REMOTE_TERMINALS, SPLIT_DOC, terminal } from '../hc/testdata';
-import type { MachineInfo } from '../hc/types';
+import type { MachineInfo, Terminal } from '../hc/types';
 import { buildMachines } from './model';
 import type { MachineView, SpaceView } from './protocol';
 
@@ -40,9 +40,9 @@ const terminals = () => [
 	...REMOTE_TERMINALS,
 ];
 
-function machines(folders: string[], docs: Map<string, unknown> = DOCS, overrides: Partial<{ connected: boolean; machines: MachineInfo[] }> = {}): MachineView[] {
+function machines(folders: string[], docs: Map<string, unknown> = DOCS, overrides: Partial<{ connected: boolean; machines: MachineInfo[] }> = {}, extra: Terminal[] = []): MachineView[] {
 	return buildMachines({
-		terminals: terminals(),
+		terminals: [...terminals(), ...extra],
 		layoutDocs: docs,
 		machines: overrides.machines ?? BUILD_BOX,
 		connected: overrides.connected ?? true,
@@ -84,14 +84,50 @@ test('a tab is its thumbnail, named by the labels when nobody named it; helpers 
 		],
 		'a tab\u{2019}s arrangement is drawn: the two panes side by side',
 	);
-	assert.deepEqual(first.rows.map((row) => row.address), ['t10']);
+	assert.deepEqual(first.rows.map((row) => [row.address, row.paneId]), [['t10', null]]);
 	assert.match(first.panes[0].tooltip, /t2\nreview\nworking\nReading src\nclaude\napp \/ 1\nC:\\Users\\me\\Projects\\app$/);
 });
 
 test('a tab whose terminals left the project is still listed while its space is the project', () => {
 	const second = spaces(machines([PROJECT]), null)[0].tabs[1];
-	assert.deepEqual(second.panes.map((pane) => pane.address), ['t8']);
+	assert.deepEqual(second.rows.map((row) => row.address), ['t8'], 'with one pane on screen, the tab is its line');
 	assert.deepEqual(machines(['C:\\Users\\me\\Projects\\other']).flatMap((machine) => machine.spaces), []);
+});
+
+test('a tab with one pane on screen is lines, not a thumbnail: that terminal first, keeping its pane to be split from', () => {
+	const second = spaces(machines([PROJECT]), null)[0].tabs[1];
+	assert.deepEqual(second.panes, []);
+	assert.deepEqual(
+		second.rows.map((row) => [row.address, row.paneId, row.row]),
+		[['t8', 'p-t8', 'elsewhere / bash']],
+	);
+	const withHelper = spaces(machines([PROJECT], DOCS, {}, [terminal('t16', { cwd: 'C:\\Users\\me\\elsewhere', parent: 't8', name: 'lint' })]), null)[0].tabs[1];
+	assert.deepEqual(withHelper.panes, [], 'a helper under it does not make a thumbnail');
+	assert.deepEqual(
+		withHelper.rows.map((row) => [row.address, row.paneId, row.row]),
+		[
+			['t8', 'p-t8', 'elsewhere / bash'],
+			['t16', null, 'elsewhere / lint'],
+		],
+		'the terminal on screen is the first line, its helper under it',
+	);
+});
+
+test('of a stack, the terminal on screen is the first line and the one under it next', () => {
+	const blocks = [
+		{ id: 'p-t2', type: 'block', content: { terminal: 't2' } },
+		{ id: 'p-t3', type: 'block', content: { terminal: 't3' } },
+	];
+	const stacked = new Map<string, unknown>([['', { spaces: [{ ...LOCAL_DOC.spaces[0], tabs: [{ id: 'tbA', name: '', root: { type: 'stack', active: 'p-t3', children: blocks } }] }] }]]);
+	const first = spaces(machines([PROJECT], stacked), null)[0].tabs[0];
+	assert.deepEqual(first.panes, []);
+	assert.deepEqual(
+		first.rows.map((row) => [row.address, row.paneId, row.row]),
+		[
+			['t3', 'p-t3', 'src / bash'],
+			['t2', null, 'app / review'],
+		],
+	);
 });
 
 test('terminals in no space are lines of their machine, the labelled ones first', () => {
