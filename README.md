@@ -118,6 +118,7 @@ Other machines are listed with no folder open, as [above](#which-terminals-are-l
 - **The program keeps running.** Closing the VS Code tab only detaches you. What runs in the terminal stays alive in hc.
 - **A green dot goes away once you look.** `done` means the agent stopped working and nobody has looked since. Bringing its terminal to the front in VS Code, or looking at the agent in another Herdr client, turns the dot back to idle everywhere: hc keeps the last turn somebody looked at on the terminal, as its `herdr.seen` label.
 - **The last viewer to act sets the size.** This is hc's rule for every viewer: when you type in or resize the VS Code terminal, the terminal takes that size everywhere.
+- **Right-click follows VS Code's own setting.** These are ordinary VS Code terminals, so right-click does what `terminal.integrated.rightClickBehavior` says, as in any other terminal: with `default` it opens VS Code's menu, which has **Paste**; with `nothing` no menu opens, unless you hold **Shift** while right-clicking. A program that asked for the terminal to send it mouse events, as vim with `mouse=a`, gets every plain right-click, whatever the setting.
 - **Lost terminals.** If hc brings a terminal back after a loss (`hc keep`), the tab reconnects once its replacement shell is ready.
 
 ## Notifications
