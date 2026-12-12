@@ -1,14 +1,13 @@
 import * as vscode from 'vscode';
 import { randomBytes } from 'node:crypto';
 import { realpathSync } from 'node:fs';
-import { basename } from 'node:path';
 import { parseHexColor } from '../hc/color';
 import { caseModeFor, homeFolder } from '../hc/paths';
 import type { LayoutEditor } from '../hc/editor';
 import type { TerminalManager } from '../terminal/manager';
 import type { HcWatcher } from '../hc/watch';
 import { SidebarActions, type MachineTools } from './actions';
-import { buildMachines, type ScopeFolder } from './model';
+import { buildMachines, projectLine, type ScopeFolder } from './model';
 import type { HcInstaller } from './installer';
 import type { FromWebviewMessage, ThemeFacts, ToWebviewMessage, ViewState } from './protocol';
 
@@ -90,10 +89,9 @@ export class TerminalsView implements vscode.WebviewViewProvider {
 			...this.connectionOf(state),
 			installing: this.installer.busy,
 		};
-		const scope = folders.map((folder) => basename(folder.path) || folder.path).join(', ');
 		const stateView: ViewState = {
 			connection,
-			scope,
+			scope: projectLine(folders),
 			machines: buildMachines({
 				terminals: this.watcher.store.all(),
 				layoutDocs: this.watcher.layoutDocs,

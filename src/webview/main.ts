@@ -95,6 +95,26 @@ function levelPart(glyph: Glyph): Part {
 	return { key: 'level', tag: 'svg', className: 'level', make: () => level(glyph) as unknown as HTMLElement };
 }
 
+/** The left of a row that folds, up to its actions: the icon of its level, which gives way to the folding arrow while the pointer is over the row, then the title and what follows it. A click folds or unfolds. */
+function togglePart(key: string, glyph: Glyph, title: string, folded: boolean, ...more: readonly Part[]): Part {
+	return {
+		key: 'toggle',
+		tag: 'button',
+		className: 'toggle',
+		signature: String(folded),
+		set: (node) => {
+			node.setAttribute('aria-expanded', String(!folded));
+			node.dataset.fold = key;
+		},
+		children: () => [{ key: 'mark', tag: 'span', className: 'mark', children: () => [levelPart(glyph), chevronPart()] }, textPart('title', 'title', title), ...more],
+	};
+}
+
+/** The arrow that says which way a row folds, over the icon of its level. */
+function chevronPart(): Part {
+	return { key: 'chevron', tag: 'svg', className: 'chevron', make: () => iconOf('chevron-down') as unknown as HTMLElement };
+}
+
 /** A word in an element of its own, which stays and only has its text changed. */
 function textPart(key: string, className: string, text: string, tag = 'span'): Part {
 	return {
@@ -120,7 +140,18 @@ function dotPart(state: Dot): Part {
 	};
 }
 
+/** The last state drawn, to draw it again once a row is folded or unfolded by hand. */
+let last: ViewState | null = null;
+/** What the person folded or unfolded by hand, by the key of the machine or the space. It wins over what the open project would have, and lasts only until the view is opened again. */
+const byHand = new Map<string, boolean>();
+
+/** Whether a machine or a space is folded: as the person left it, else folded unless the open project is related to it. */
+function isFolded(key: string, related: boolean): boolean {
+	return byHand.get(key) ?? !related;
+}
+
 function render(state: ViewState): void {
+	last = state;
 	const line = (text: string, className?: string) => el('div', className, text);
 	const nodes: HTMLElement[] = [];
 	nodes.push(line(state.scope ? `Project: ${state.scope}` : 'All terminals', 'scope'));
@@ -141,7 +172,7 @@ function render(state: ViewState): void {
 	notice.remove();
 	sync(
 		list,
-		state.machines.map((machine) => machinePart(machine, state.scope)),
+		state.machines.map((machine) => machinePart(machine)),
 	);
 	if (state.machines.length === 0) {
 		// Nothing can be listed before hc answers; with no folder open every terminal is.
@@ -164,7 +195,7 @@ function render(state: ViewState): void {
 				},
 			]);
 		} else {
-			const text = connection.state === 'error' ? '' : connection.state === 'connecting' ? 'Waiting for hc…' : state.scope ? `No live hc terminals under ${state.scope}.` : 'No live hc terminals.';
+			const text = connection.state === 'error' ? '' : connection.state === 'connecting' ? 'Waiting for hc…' : 'No live hc terminals.';
 			if (notice.textContent !== text) {
 				notice.textContent = text;
 			}
@@ -176,16 +207,19 @@ function render(state: ViewState): void {
 	}
 }
 
-/** A machine: its line, its spaces with their tabs, then its terminals that are in no space. */
-function machinePart(machine: MachineView, scope: string): Part {
-	let emptyText: string | null = null;
-	if (machine.rows.length === 0 && machine.spaces.length === 0) {
-		emptyText = machine.machine === null ? (scope ? `No live hc terminals under ${scope}.` : 'No live hc terminals.') : 'No terminals.';
-	}
+/** A machine: its line, then, when it is expanded, its spaces with their tabs and the terminals that are in no space. */
+function machinePart(machine: MachineView): Part {
+	const emptyText = machine.rows.length === 0 && machine.spaces.length === 0 ? (machine.machine === null ? 'No live hc terminals.' : 'No terminals.') : null;
 	const reachable = machine.state === 'connected';
 	const away = machine.state === 'needs_login' || machine.state === 'unreachable';
+	const key = machine.machine ?? '';
+	const glyph: Glyph = machine.machine === null ? 'vm' : 'remote-explorer';
+	const stateText = reachable ? [] : [textPart('state', 'state', stateWord(machine.state))];
+	// A machine with nothing in it has nothing to fold.
+	const foldable = machine.spaces.length > 0 || machine.rows.length > 0;
+	const folded = foldable && isFolded(key, machine.related);
 	return {
-		key: machine.machine ?? '',
+		key,
 		tag: 'section',
 		className: 'machine',
 		set: (node) => {
@@ -201,15 +235,14 @@ function machinePart(machine: MachineView, scope: string): Part {
 					node.title = machine.why ?? '';
 				},
 				children: () => [
-					levelPart(machine.machine === null ? 'vm' : 'remote-explorer'),
-					textPart('title', 'title', machine.title),
-					...(reachable ? [] : [textPart('state', 'state', stateWord(machine.state))]),
+					...(foldable ? [togglePart(key, glyph, machine.title, folded, ...stateText)] : [levelPart(glyph), textPart('title', 'title', machine.title), ...stateText]),
 					...(reachable ? [actionPart('New Space', 'new-folder', { type: 'newSpace', machine: machine.machine })] : []),
 					...(away ? [actionPart('Log in in a terminal', 'log-in', { type: 'loginMachine', machine: machine.machine ?? '' })] : []),
 				],
 			},
-			{ key: 'spaces', tag: 'div', className: 'spaces', children: () => machine.spaces.map((space) => spacePart(machine, space)) },
-			...(machine.rows.length > 0 ? [rowsPart(machine.rows)] : emptyText === null ? [] : [textPart('empty', 'empty', emptyText, 'div')]),
+			...(folded ? [] : [{ key: 'spaces', tag: 'div', className: 'spaces', children: () => machine.spaces.map((space) => spacePart(machine, space)) }]),
+			...(folded || machine.rows.length === 0 ? [] : [rowsPart(machine.rows)]),
+			...(folded || emptyText === null ? [] : [textPart('empty', 'empty', emptyText, 'div')]),
 		],
 	};
 }
@@ -224,9 +257,10 @@ function rowsPart(rows: readonly RowView[]): Part {
 	return { key: 'rows', tag: 'div', className: 'rows', children: () => rows.map(rowPart) };
 }
 
-/** A space of a machine: its line, then its tabs. */
+/** A space of a machine: its line, then its tabs when it is expanded. */
 function spacePart(machine: MachineView, space: SpaceView): Part {
 	const place = space.spaceId === null ? null : { machine: machine.machine, spaceId: space.spaceId };
+	const folded = isFolded(space.key, space.related);
 	return {
 		key: space.key,
 		tag: 'section',
@@ -240,8 +274,7 @@ function spacePart(machine: MachineView, space: SpaceView): Part {
 				tag: 'div',
 				className: 'space-head',
 				children: () => [
-					levelPart('folder-opened'),
-					textPart('title', 'title', space.title),
+					togglePart(space.key, 'folder-opened', space.title, folded),
 					...(place
 						? [
 								actionPart('New Tab', 'empty-window', { type: 'newTab', place }),
@@ -251,7 +284,7 @@ function spacePart(machine: MachineView, space: SpaceView): Part {
 						: []),
 				],
 			},
-			{ key: 'tabs', tag: 'div', className: 'tabs', children: () => space.tabs.map((tab) => tabPart(machine, space, tab)) },
+			...(folded ? [] : [{ key: 'tabs', tag: 'div', className: 'tabs', children: () => space.tabs.map((tab) => tabPart(machine, space, tab)) }]),
 		],
 	};
 }
@@ -401,6 +434,15 @@ list.addEventListener('click', (event) => {
 	const button = target?.closest<HTMLElement>('[data-msg]');
 	if (button?.dataset.msg) {
 		post(JSON.parse(button.dataset.msg) as FromWebviewMessage);
+		return;
+	}
+	const toggle = target?.closest<HTMLElement>('.toggle[data-fold]');
+	if (toggle?.dataset.fold !== undefined) {
+		// Expanded now, so this click folds it. What was set by hand stays so, whatever the project does.
+		byHand.set(toggle.dataset.fold, toggle.getAttribute('aria-expanded') === 'true');
+		if (last) {
+			render(last);
+		}
 		return;
 	}
 	const hit = target?.closest<HTMLElement>('[data-address]');

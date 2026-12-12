@@ -2,9 +2,9 @@
 
 ## Codicon
 
-This extension includes the outlines of ten glyphs of [Codicon](https://github.com/microsoft/vscode-codicons), the icon set of Visual Studio Code:
+This extension includes the outlines of twelve glyphs of [Codicon](https://github.com/microsoft/vscode-codicons), the icon set of Visual Studio Code:
 
-`vm`, `remote-explorer`, `folder-opened`, `layout`, `new-folder`, `empty-window`, `edit`, `trash`, `split-horizontal`, `split-vertical`
+`vm`, `remote-explorer`, `folder-opened`, `layout`, `new-folder`, `empty-window`, `edit`, `trash`, `split-horizontal`, `split-vertical`, `log-in`, `chevron-down`
 
 Copyright (c) Microsoft Corporation.
 

@@ -18,7 +18,7 @@ export interface ModelInput {
 	machines: readonly MachineInfo[];
 	/** False until hc answers: there is nothing to list then. */
 	connected: boolean;
-	/** Empty when no project is open: then every terminal is listed. */
+	/** The open project's folders. Empty when no project is open: then no space is folded by default. */
 	folders: readonly ScopeFolder[];
 	caseMode: PathCase;
 	open: ReadonlySet<string>;
@@ -43,7 +43,8 @@ interface TabEntry {
 /**
  * What the sidebar lists, as herdr-app arranges it: machines, each with its
  * spaces, each with tabs drawn as their layouts, then the terminals that are in
- * no space.
+ * no space. Every machine and every terminal is in it, the open project or not;
+ * `related` says what of it the project touches, which is what starts expanded.
  */
 export function buildMachines(input: ModelInput): MachineView[] {
 	const paths = input.folders.flatMap((folder) => [folder.path, folder.real]);
@@ -52,7 +53,8 @@ export function buildMachines(input: ModelInput): MachineView[] {
 	const all = new Map(input.terminals.map((t) => [t.address, t]));
 	const seen = input.seen ?? seenTurn;
 
-	const listed = (t: Terminal): boolean => {
+	/** Whether a terminal is related to the open project: one of this computer, in one of its folders now or when it was started. Every terminal is while no project is open. */
+	const related = (t: Terminal): boolean => {
 		if (!scoped) {
 			return true;
 		}
@@ -138,7 +140,7 @@ export function buildMachines(input: ModelInput): MachineView[] {
 		const info = machine === null ? null : input.machines.find((candidate) => candidate.name === machine);
 		const placed = new Set<string>();
 		const spaces: SpaceView[] = [];
-		const bySpace = new Map<JsonRecord, { tabs: TabView[]; terminals: Terminal[]; index: number }>();
+		const bySpace = new Map<JsonRecord, { tabs: TabView[]; terminals: Terminal[]; index: number; related: boolean }>();
 		for (const entry of entries) {
 			if (entry.machine !== machine) {
 				continue;
@@ -150,10 +152,8 @@ export function buildMachines(input: ModelInput): MachineView[] {
 				continue;
 			}
 			const spaceFolder = typeof entry.space.folder === 'string' ? entry.space.folder : '';
-			const shown = !scoped || (machine === null && spaceFolder !== '' && isInside(paths, spaceFolder, input.caseMode)) || terminals.some(listed);
-			if (!shown) {
-				continue;
-			}
+			// What had a tab listed while a project was open: its space was made in the project, or one of its terminals is inside it.
+			const inProject = !scoped || (machine === null && spaceFolder !== '' && isInside(paths, spaceFolder, input.caseMode)) || terminals.some(related);
 			const aside = entry.layout.aside.flatMap((content) => {
 				const address = qualify(content.terminal, machine);
 				return address ? [address] : [];
@@ -190,8 +190,9 @@ export function buildMachines(input: ModelInput): MachineView[] {
 					drawn ? panes.flatMap((pane) => (pane.address === null ? [] : [pane.address])) : [],
 				).map((line) => ({ ...line, ...item(line.address) })),
 			};
-			const group = bySpace.get(entry.space) ?? { tabs: [], terminals: [], index: entry.spaceIndex };
+			const group = bySpace.get(entry.space) ?? { tabs: [], terminals: [], index: entry.spaceIndex, related: false };
 			group.tabs.push(tab);
+			group.related = group.related || inProject;
 			group.terminals.push(...terminals);
 			bySpace.set(entry.space, group);
 		}
@@ -200,11 +201,12 @@ export function buildMachines(input: ModelInput): MachineView[] {
 				key: `${machine ?? ''}\u0000${String(space.id ?? group.index)}`,
 				spaceId: idOf(space),
 				title: spaceName(space, group.terminals, input.home),
+				related: group.related,
 				tabs: group.tabs,
 			});
 		}
 
-		const rest = live.filter((t) => machineOf(t.address) === machine && listed(t) && !placed.has(t.address));
+		const rest = live.filter((t) => machineOf(t.address) === machine && !placed.has(t.address));
 		// Terminals that say which tab they are in, though no layout says where, stay together and come first.
 		const clusters = new Map<string, Terminal[]>();
 		const clusterOf = new Map<string, string>();
@@ -233,22 +235,24 @@ export function buildMachines(input: ModelInput): MachineView[] {
 		}
 		const rows = [...[...clusters.values()].flat(), ...rest.filter((t) => !clusterOf.has(t.address))].map((t) => ({ address: t.address, paneId: null, tree: [], ...item(t.address) }));
 
-		// A machine with nothing to show is a line only outside a project, and never one added for a single task.
-		const startable = machine === null || Boolean(!info?.temporary && !scoped);
-		if (!startable && spaces.length === 0 && rows.length === 0) {
-			continue;
-		}
 		views.push({
 			machine,
 			title: machine ?? 'This computer',
 			// This one is always within reach; a machine no listing names is one the core cannot reach now.
 			state: machine === null ? 'connected' : info?.state ?? 'unreachable',
 			why: machine === null ? null : info?.why ?? null,
+			// The project is on this computer; on another machine it takes a related space or a related terminal of its own.
+			related: !scoped || machine === null || spaces.some((space) => space.related) || rest.some(related),
 			spaces,
 			rows,
 		});
 	}
 	return views;
+}
+
+/** What the line at the top calls the open project: each of its folders by its full path. Empty when none is open. */
+export function projectLine(folders: readonly ScopeFolder[]): string {
+	return folders.map((folder) => folder.path).join(', ');
 }
 
 /** `t7` on `machine` becomes `machine/t7`: the address this core lists it under. */

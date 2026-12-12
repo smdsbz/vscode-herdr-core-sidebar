@@ -103,13 +103,9 @@ export class SidebarActions {
 			this.tellOfFailedAdd(address, error);
 			return;
 		}
-		void vscode.window.showInformationMessage(this.addedMessage(added.name));
+		void vscode.window.showInformationMessage(`Added ${added.name}.`);
 	}
 
-	/** The success message for a machine's terminals, which a project hides until no folder is open. */
-	private addedMessage(name: string): string {
-		return vscode.workspace.workspaceFolders?.length ? `Added ${name}. Its terminals are listed when no folder is open.` : `Added ${name}.`;
-	}
 
 	/** What went wrong adding a machine decides what is offered: to install, or the terminal that asks. */
 	private tellOfFailedAdd(address: string, error: unknown): void {
@@ -159,7 +155,7 @@ export class SidebarActions {
 			});
 			return;
 		}
-		void vscode.window.showInformationMessage(this.addedMessage(added.name));
+		void vscode.window.showInformationMessage(`Added ${added.name}.`);
 	}
 
 	/** A space starts with one terminal: in the project folder on this machine, elsewhere in that machine's home. */

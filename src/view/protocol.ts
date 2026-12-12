@@ -71,6 +71,8 @@ export interface SpaceView {
 	spaceId: string | null;
 	/** Given, else where its first terminal is, as herdr-app calls it. */
 	title: string;
+	/** Whether the open project is in this space, so that the row starts expanded: the space was made in the project, or a terminal of one of its tabs is inside it. True while no project is open. */
+	related: boolean;
 	tabs: TabView[];
 }
 
@@ -82,6 +84,8 @@ export interface MachineView {
 	state: MachineState;
 	/** Why hc says it cannot reach it now, shown as the line's tooltip. */
 	why: string | null;
+	/** Whether the open project is on this machine or in it, so that the row starts expanded: this computer always; another machine with a related space or a related terminal of its own. True while no project is open. */
+	related: boolean;
 	spaces: SpaceView[];
 	/** Its terminals that are in no space. */
 	rows: RowView[];
@@ -90,7 +94,7 @@ export interface MachineView {
 export interface ViewState {
 	/** `missing` when no hc was found: the sidebar offers to install it. */
 	connection: { state: 'connecting' | 'ready' | 'error'; detail: string; missing?: boolean; installing?: boolean };
-	/** What is listed: empty when every terminal is, else the project folders. */
+	/** The open project, by the full path of each of its folders, as the line at the top names it. Empty when no folder is open. */
 	scope: string;
 	/** Nothing while hc is not connected: there are no machines to show yet. */
 	machines: MachineView[];

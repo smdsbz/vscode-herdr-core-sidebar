@@ -169,7 +169,7 @@ suite('machines and a missing hc', () => {
 			assert.deepEqual(toasts.shown.slice(told), [{ kind: 'info', message: 'Added bare.', buttons: [] }]);
 		});
 
-		test('with a project open, the toast says when the machine\u{2019}s terminals will be listed', async () => {
+		test('with a project open, the toast is the same: the row of the machine is in the list from then on', async () => {
 			const stub = machinesOf(actions);
 			stub.ask = async () => machine('bare');
 			answer = TARGET;
@@ -179,7 +179,7 @@ suite('machines and a missing hc', () => {
 			try {
 				const told = toasts.shown.length;
 				await actions.run({ type: 'addMachine' });
-				assert.deepEqual(toasts.shown.slice(told).map((toast) => toast.message), ['Added bare. Its terminals are listed when no folder is open.']);
+				assert.deepEqual(toasts.shown.slice(told).map((toast) => toast.message), ['Added bare.']);
 			} finally {
 				if (saved) {
 					Object.defineProperty(workspace, 'workspaceFolders', saved);

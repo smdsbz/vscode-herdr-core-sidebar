@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { REMOTE_TERMINALS, SPLIT_DOC, terminal } from '../hc/testdata';
 import type { MachineInfo, Terminal } from '../hc/types';
-import { buildMachines } from './model';
+import { buildMachines, projectLine } from './model';
 import type { MachineView, SpaceView } from './protocol';
 
 const PROJECT = 'C:\\Users\\me\\Projects\\app';
 const IN_PROJECT = { cwd: PROJECT };
+const ELSEWHERE = { cwd: 'C:\\Users\\me\\elsewhere' };
 const LOCAL_LABELS = { 'herdr.space': 'spA', 'herdr.tab': 'tbA', where: 'app / 1' };
 /** A tab as herdr-app writes it: an arrangement with the tab's id around its panes. */
 const tab = (id: string, name: string, ...terminals: string[]) => ({ id, name, root: { id, type: 'row', children: terminals.map((t) => ({ id: `p-${t}`, type: 'block', content: { terminal: t } })) } });
@@ -65,12 +66,15 @@ const local = (root: unknown) => {
 	return machines([PROJECT], new Map<string, unknown>([['', { spaces: [{ ...firstSpace, tabs: [{ ...first, root }, ...otherTabs] }, ...otherSpaces] }]]))[0];
 };
 
-test('the list is machines, their spaces, and the tabs of each', () => {
+test('the list is machines, their spaces, and the tabs of each, with a project open or without', () => {
 	const shown = machines([PROJECT]);
 	assert.deepEqual(
 		shown.map((machine) => [machine.machine, machine.title, machine.state]),
-		[[null, 'This computer', 'connected']],
-		'other machines stay out while a project is open',
+		[
+			[null, 'This computer', 'connected'],
+			['build-box', 'build-box', 'connected'],
+		],
+		'other machines are in the list while a project is open too',
 	);
 	assert.deepEqual(outline(shown[0]), [
 		['spA', 'app', [['tbA', '1'], ['tbB', 'build']]],
@@ -98,7 +102,17 @@ test('a tab is its thumbnail, named by the labels when nobody named it; helpers 
 test('a tab whose terminals left the project is still listed while its space is the project', () => {
 	const second = spaces(machines([PROJECT]), null)[0].tabs[1];
 	assert.deepEqual(second.rows.map((row) => row.address), ['t8'], 'with one pane on screen, the tab is its line');
-	assert.deepEqual(machines(['C:\\Users\\me\\Projects\\other']).flatMap((machine) => machine.spaces), []);
+	// Another project: nothing on this computer is in it, so every space starts folded; the list is the same otherwise.
+	const elsewhere = machines(['C:\\Users\\me\\Projects\\other']);
+	assert.deepEqual(
+		elsewhere.map((machine) => [machine.machine, machine.related]),
+		[
+			[null, true],
+			['build-box', false],
+		],
+		'the project is on this computer, wherever its folders are; the other machine holds nothing of it',
+	);
+	assert.deepEqual(elsewhere[0].spaces.map((space) => space.related), [false, false, false]);
 });
 
 test('a tab with one pane on screen is lines, not a thumbnail: that terminal first, keeping its pane to be split from', () => {
@@ -154,7 +168,7 @@ test('a stacked or hidden pane\u2019s terminal is a line of its tab, not of its 
 			],
 			`${how}: the one on screen, the helper under the line of the terminal that started it, then the one out of sight`,
 		);
-		assert.deepEqual(shown.rows.map((row) => row.address), ['t11', 't13'], `${how}: the machine\u2019s lines are what they are without that pane`);
+		assert.deepEqual(shown.rows.map((row) => row.address), ['t11', 't13', 't9'], `${how}: the machine\u2019s lines are what they are without that pane, and the terminal outside the project`);
 	}
 	// The same on another machine: t4 on screen, the column with t5 and t6 under it in the stack.
 	const { children } = SPLIT_DOC.spaces[0].tabs[0].root;
@@ -187,7 +201,7 @@ test('a helper of a stacked or hidden pane\u2019s agent is a line of that tab', 
 			],
 			`${how}: the helper follows the agent it was started from, under its tab`,
 		);
-		assert.deepEqual(shown.rows.map((row) => row.address), ['t11', 't13'], `${how}: the machine\u2019s lines are what they are without that pane`);
+		assert.deepEqual(shown.rows.map((row) => row.address), ['t11', 't13', 't9'], `${how}: the machine\u2019s lines are what they are without that pane, and the terminal outside the project`);
 	}
 	// The same on another machine: t4 on screen, the column with t5 and t6 under it in the stack, a helper of t6.
 	const { children } = SPLIT_DOC.spaces[0].tabs[0].root;
@@ -242,7 +256,7 @@ test('with a project open, a tab is shown when a stacked or hidden pane\u2019s t
 			],
 			`${how}: with its helper`,
 		);
-		assert.deepEqual(shown.rows.map((row) => row.address), ['t3', 't14', 't15', 't11', 't13'], `${how}: none of the tab\u2019s terminals is a line of its machine`);
+		assert.deepEqual(shown.rows.map((row) => row.address), ['t3', 't14', 't15', 't11', 't13', 't9'], `${how}: none of the tab\u2019s terminals is a line of its machine`);
 	}
 });
 
@@ -256,7 +270,7 @@ test('a tab with no pane on screen is listed, its terminals as lines', () => {
 			['t10', null],
 		],
 	);
-	assert.deepEqual(hiddenRoot.rows.map((row) => row.address), ['t3', 't11', 't13']);
+	assert.deepEqual(hiddenRoot.rows.map((row) => row.address), ['t3', 't11', 't13', 't9']);
 	const hiddenStack = local({ type: 'stack', active: 'p-t2', children: [pane('t2', { hidden: true }), pane('t3', { hidden: true })] });
 	assert.deepEqual(
 		hiddenStack.spaces[0].tabs[0].rows.map((row) => [row.address, row.paneId, row.tree]),
@@ -267,7 +281,7 @@ test('a tab with no pane on screen is listed, its terminals as lines', () => {
 		],
 		'every pane of the stack is hidden: all of them are lines, the helper under the line that started it',
 	);
-	assert.deepEqual(hiddenStack.rows.map((row) => row.address), ['t11', 't13']);
+	assert.deepEqual(hiddenStack.rows.map((row) => row.address), ['t11', 't13', 't9']);
 });
 
 test('the helpers of a tab hang from its thumbnail as a tree: each under the terminal that started it, roots in the order of the panes, children in the order they were started', () => {
@@ -351,7 +365,41 @@ test('a terminal whose parent, a helper, has ended is a line of its machine, as 
 	];
 	const shown = machines([PROJECT], DOCS, {}, extra)[0];
 	assert.deepEqual(shown.spaces[0].tabs[0].rows.map((row) => row.address), ['t10'], 'the ended helper is no line, and nothing ties its terminal to the tab');
-	assert.deepEqual(shown.rows.map((row) => row.address), ['t11', 't13', 't21'], 'that terminal is a line of its machine, as before');
+	assert.deepEqual(shown.rows.map((row) => row.address), ['t11', 't13', 't9', 't21'], 'that terminal is a line of its machine, as before; so is t9, which is outside the project');
+});
+
+test('with a project open, a space is related when it was made in the project or when a terminal of it is inside; only related ones start expanded', () => {
+	// A space made in the project, its terminal gone elsewhere; a space made elsewhere, one of its terminals inside the project; one altogether outside.
+	const doc = new Map<string, unknown>([['', { spaces: [
+		{ id: 'spMade', name: 'made', folder: PROJECT, tabs: [tab('tbM', '', 't40')] },
+		{ id: 'spRan', name: 'ran', folder: ELSEWHERE.cwd, tabs: [tab('tbR', '', 't41', 't42'), tab('tbO', '', 't43')] },
+	] }]]);
+	const own = [terminal('t40', ELSEWHERE), terminal('t41', ELSEWHERE), terminal('t42', IN_PROJECT), terminal('t43', ELSEWHERE)];
+	const [here, other] = machines([PROJECT], doc, {}, own);
+	assert.deepEqual(
+		here.spaces.map((space) => [space.title, space.related, space.tabs.map((tab) => tab.tabId)]),
+		[
+			['made', true, ['tbM']],
+			['ran', true, ['tbR', 'tbO']],
+		],
+		'made in the project, or with a terminal inside it. Expanded, a space shows every tab it has, the one outside the project too',
+	);
+	assert.deepEqual([here.related, other.machine, other.related], [true, 'build-box', false], 'the other machine holds nothing of the project, so it starts folded as a whole');
+	assert.deepEqual(
+		machines([], doc, {}, own).map((machine) => [machine.related, machine.spaces.map((space) => space.related)]),
+		[
+			[true, [true, true]],
+			[true, []],
+		],
+		'with no project open nothing starts folded',
+	);
+});
+
+test('the line at the top names the project by the full path of each of its folders, and nothing when none is open', () => {
+	const folder = (path: string) => ({ path, real: path });
+	assert.equal(projectLine([]), '');
+	assert.equal(projectLine([folder(PROJECT)]), PROJECT);
+	assert.equal(projectLine([folder(PROJECT), folder(ELSEWHERE.cwd)]), `${PROJECT}, ${ELSEWHERE.cwd}`);
 });
 
 test('a terminal nobody named is called by its program, after what its agent reports', () => {
@@ -376,15 +424,18 @@ test('a terminal nobody named is called by its program, after what its agent rep
 	);
 });
 
-test('terminals in no space are lines of their machine, the labelled ones first', () => {
+test('terminals in no space are lines of their machine, after its spaces, the labelled ones first, in the project or not', () => {
 	const shown = machines([PROJECT]);
+	const placed = new Set(shown[0].spaces.flatMap((space) => space.tabs.flatMap((tab) => [...tab.panes, ...tab.rows].map((item) => item.address))));
+	assert.deepEqual(shown[0].rows.map((row) => row.address).filter((address) => placed.has(address)), [], 'a terminal that is in a space is no line of the machine too');
 	assert.deepEqual(
 		shown[0].rows.map((row) => [row.address, row.row, row.dot]),
 		[
 			['t11', 'app / codex', 'done'],
 			['t13', 'app / export', 'done'],
+			['t9', '~ / bash', 'none'],
 		],
-		'a line reads "folder / name"; the machine above already says which machine it is on',
+		'a line reads "folder / name"; the machine above already says which machine it is on. Every terminal in no space is a line, the one outside the project too',
 	);
 });
 
@@ -446,7 +497,7 @@ test('without the layout document every terminal is a line of its machine', () =
 	);
 });
 
-test('a machine with nothing to show is listed only where a space could be started on it', () => {
+test('every machine is listed, with a project open or without: one with nothing to show, one that is away, one added for a single task', () => {
 	const one = (overrides: Partial<{ connected: boolean; machines: MachineInfo[] }> = {}, folders: string[] = []) =>
 		buildMachines({
 			terminals: [terminal('t13', IN_PROJECT)],
@@ -477,10 +528,20 @@ test('a machine with nothing to show is listed only where a space could be start
 	);
 	assert.deepEqual(
 		shape(one({}, [PROJECT])),
-		[[null, 'connected', 0, 1]],
-		'with a project open, only this machine\u{2019}s spaces would be listed',
+		[
+			[null, 'connected', 0, 1],
+			['build-box', 'connected', 0, 0],
+		],
+		'with a project open, the other machine is listed all the same',
 	);
-	assert.deepEqual(shape(one({ machines: [{ name: 'sandbox', target: 'user@10.0.0.8', state: 'connected', why: null, temporary: true }] })), [[null, 'connected', 0, 1]], 'nor one added for a single task');
+	assert.deepEqual(
+		shape(one({ machines: [{ name: 'sandbox', target: 'user@10.0.0.8', state: 'connected', why: null, temporary: true }] })),
+		[
+			[null, 'connected', 0, 1],
+			['sandbox', 'connected', 0, 0],
+		],
+		'and one added for a single task',
+	);
 	assert.deepEqual(machines([PROJECT], DOCS, { connected: false }), [], 'nothing is listed before hc answers');
 	assert.deepEqual(
 		machines([], NO_DOCS, { machines: [] }).map((machine) => [machine.machine, machine.state]),

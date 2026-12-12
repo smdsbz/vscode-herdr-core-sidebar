@@ -15,7 +15,7 @@ The numbered markers in the picture:
 - **A terminal list that stays out of your way.** The list lives in the Secondary Side Bar; a terminal opens as a regular tab in VS Code's own terminal panel, with everything that comes with it.
 - **Tabs as thumbnails.** A tab split into several terminals becomes one thumbnail. The boxes sit where the terminals sit in the real tab: a tab split left, top-right and bottom-right is drawn the same way, and clicking a box enters that terminal. A tab with a single terminal on screen is not drawn: its terminals are lines under the tab's row.
 - **Change the layout from the sidebar.** Start a space on any machine, add a tab, split a terminal to the right or down, rename, and close. It is the layout herdr-app keeps in hc, so both stay in step.
-- **The right terminals for the window.** With a project open you see its terminals; in a remote window you see the remote machine's; with nothing open you see them all.
+- **Every terminal, the project's in front.** The list holds every terminal hc knows about, on this computer and on the machines added over ssh. With a project open, the spaces related to it are expanded and the rest is folded, so its terminals are the ones in front; with nothing open, everything is expanded.
 - **Always current.** The list follows hc's event stream, so terminals appear, change status and disappear as it happens. If the core restarts, the list and your open terminals reconnect on their own.
 - **Agent status at a glance.** The colored dot next to each terminal and tab shows what its agent reported to hc (working, blocked or error), and whether you have looked at it since it last stopped working.
 - **Told when an agent needs you.** A terminal that is open in VS Code reports that it is blocked, has failed or is done: a notification says so, with a button that takes you to it.
@@ -37,21 +37,22 @@ When the extension cannot find `hc` where it runs, the view says so and offers *
 
 ## What you are looking at
 
-The first two lines say what is listed and who you are talking to: the project folder (or `All terminals`) and the hc version and core name.
+The first two lines say what is in front of you and who you are talking to: the full path of the project's folders (or `All terminals`) and the hc version and core name.
 
-Below that the list has three levels, as herdr-app arranges them. Each row that is not a terminal starts with an icon that says which level it is, and what a row can do sits at its right.
+Below that the list has three levels, as herdr-app arranges them. Each row that is not a terminal starts with an icon that says which level it is, and what a row can do sits at its right. A guide line, in the colors of VS Code's own tree, joins each level to the one above it, from a space down.
 
-- **Machine row.** Marked with a monitor: `This computer`, or a machine added over ssh (see [Other machines](#other-machines)). Its new-folder button starts a new space there. A machine that hc cannot reach at the moment offers none; instead its row says why, `needs login` or `unreachable`, with a button to log in to it.
-- **Space row.** Marked with an open folder. A place to work on that machine, usually one project. Its name is the one someone gave it, else the folder its first terminal is in. Its new-window button adds a tab to it, the pencil renames it, and the trash deletes it.
-- **Tab row.** Marked with a layout. A piece of work in the space, with a name or a number. Its dot shows the most urgent status among the tab's agents. The pencil renames it, and the trash closes it.
+- **Machine row.** Marked with a monitor: `This computer`, or a machine added over ssh (see [Other machines](#other-machines)). The row folds: click it to hide or show what the machine holds. Its new-folder button starts a new space there. A machine that hc cannot reach at the moment offers none; instead its row says why, `needs login` or `unreachable`, with a button to log in to it.
+- **Space row.** Marked with an open folder. A place to work on that machine, usually one project. The row folds: click it to hide or show its tabs. Its name is the one someone gave it, else the folder its first terminal is in. Its new-window button adds a tab to it, the pencil renames it, and the trash deletes it.
+- **Tab row.** Marked with a layout. A piece of work in the space, with a name or a number. A tab does not fold. Its dot shows the most urgent status among the tab's agents. The pencil renames it, and the trash closes it.
 - **Thumbnail.** Only a tab with more than one terminal on screen has one. Each box is one terminal in that tab, with its status dot, its name (when nobody named it: its agent and what it reports, or its program) and a second line with the folder it is in. A box with a highlighted border is already open in VS Code. Right-click a box to split it or to close that terminal. A name too wide for its box is cut short with `…`, and so is one too wide for a line; hover to see the details.
 - **Rows under a tab.** A tab with a single terminal on screen has no thumbnail: that terminal is a line under the tab's row, `tools / db-migrate` below, and the terminals that belong to the tab but have no place on screen are lines under it, such as helpers started by one of its agents, or panes that are stacked or hidden. Right-click a line to close that terminal; the first line of such a tab can be split too.
 - **Helpers as a tree.** The helpers an agent starts hang from the terminal that started it, each one level further in and joined to it by tree lines, helpers of helpers included. Under a thumbnail they hang from the thumbnail itself, in the order of the boxes. Every helper is always listed, and reads `folder / name` like any terminal. A helper that is `done` colors its own line, not the dot of its tab.
 - **Loose terminals.** Lines under a machine: terminals that are in no space, for example anything started with `hc run`. They read `folder / name`.
+- **Folding.** While the pointer is over a machine row or a space row, its icon gives way to an arrow that says whether the row is expanded; click the row to fold or unfold it. With a project open, the spaces related to it are expanded and the others are folded, and so is a machine with nothing of the project in it. A folded row says nothing of what it holds. What you fold or unfold by hand stays so while the view is open, and is forgotten once the view is opened again.
 
 <img src="images/all-terminals.png" alt="The herdr-core sidebar view with no folder open: two machines, their spaces, tabs as thumbnails or lines, and loose terminals" width="330">
 
-Here no folder is open, so everything is listed, grouped by machine: two spaces on this computer, and one on a machine called `build-box`. `my-service / fix-login` is a helper of the first tab, so it sits under that tab's thumbnail. `my-service / scratch` is in no space, so it sits under its machine, where a space would. `tools / db-migrate` is the one terminal on screen of its tab, so the tab has no thumbnail: the terminal is a line under the tab's row.
+Here no folder is open, so everything is expanded, grouped by machine: two spaces on this computer, and one on a machine called `build-box`. `my-service / fix-login` is a helper of the first tab, so it sits under that tab's thumbnail. `my-service / scratch` is in no space, so it sits under its machine, where a space would. `tools / db-migrate` is the one terminal on screen of its tab, so the tab has no thumbnail: the terminal is a line under the tab's row.
 
 ### Status dots
 
@@ -82,19 +83,21 @@ The status is whatever the program reported to hc. It is never guessed from the 
 - **Closing ends what is inside.** A terminal ends the helpers its agent started, a tab ends its terminals, and a space ends all of its tabs. As in herdr-app, a tab whose last pane is closed is gone, and so is a space whose last tab is closed.
 - **VS Code asks first whenever closing takes more than that one terminal with it**: closing a tab or a space, and closing the last terminal of a tab, since its tab goes with it, and its space when that was the space's last tab. Closing one terminal of several asks nothing.
 
-With a project open, only this machine's spaces are listed, so a new space can be started on this machine only then.
+Every machine is listed, with a project open or without, so a new space can be started on any machine hc reaches.
 
 The layout lives in hc, in the `herdr-app` document of each machine. This sidebar changes it the way herdr-app does, so a change made here shows up in herdr-app too, and the other way round.
 
 ## Which terminals are listed
 
-| Window | Listed |
-| --- | --- |
-| A folder is open | Terminals whose current folder, or the folder they were started in, is inside the workspace. Other machines are left out. |
-| Remote window (Remote - SSH, WSL, Dev Containers) | The same rule, applied to the terminals of the remote machine. |
-| No folder open | Every terminal hc knows about, including those on other machines. |
+Every terminal hc knows about is in the list, on this computer and on the other machines. What a project changes is what is expanded:
 
-A herdr-app tab is listed when one of its terminals is in the workspace, or when its space was created in the workspace folder.
+| Window | Expanded by default |
+| --- | --- |
+| A folder is open | This computer, and in it the spaces that are related to the project: one created in a workspace folder, or with a terminal whose current folder, or the folder it was started in, is inside the workspace. The other spaces are folded, and so is every other machine. |
+| Remote window (Remote - SSH, WSL, Dev Containers) | The same rule, applied to the terminals of the remote machine. |
+| No folder open | Everything. |
+
+The line at the top names the project by the full path of its folders. A space that is related is expanded as a whole, with every tab it has. A terminal that is in no space is a line at the end of its machine, in the project or not.
 
 ## Other machines
 
@@ -105,7 +108,7 @@ A machine you reach with ssh is listed here too, with its spaces and its termina
 - **ssh must not ask anything here.** A password, a code or a new host key needs a person at a terminal. When ssh stops for one, the notification offers **Run in a terminal**: it runs `hc machine add` in a VS Code terminal, where ssh and hc can ask.
 - **A machine that drops.** Its row then says `needs login` (ssh wants a password or a code again) or `unreachable`, and offers **Log in in a terminal**, which runs `hc machine login` there.
 
-Other machines are listed with no folder open, as [above](#which-terminals-are-listed).
+With a project open, the row of another machine is folded: click it to see its spaces and its terminals, as [above](#which-terminals-are-listed).
 
 ## Working with the terminal
 
