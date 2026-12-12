@@ -150,7 +150,12 @@ export function buildMachines(input: ModelInput): MachineView[] {
 			if (!shown) {
 				continue;
 			}
-			for (const address of terminals.map((t) => t.address)) {
+			const aside = entry.layout.aside.flatMap((content) => {
+				const address = qualify(content.terminal, machine);
+				return address ? [address] : [];
+			});
+			// Every terminal a tab lists is placed, the stacked and hidden ones too: none is a line of its machine as well.
+			for (const address of [...terminals.map((t) => t.address), ...aside]) {
 				placed.add(address);
 			}
 			const panes: PaneView[] = entry.panes.map((pane) =>
@@ -158,10 +163,6 @@ export function buildMachines(input: ModelInput): MachineView[] {
 					? { address: null, paneId: pane.id, ...pane.rect, label: pane.kind, sub: '', dot: 'none', tooltip: `a ${pane.kind} pane`, open: false }
 					: { address: pane.address, paneId: pane.id, ...pane.rect, ...item(pane.address) },
 			);
-			const aside = entry.layout.aside.flatMap((content) => {
-				const address = qualify(content.terminal, machine);
-				return address ? [address] : [];
-			});
 			// Only a split shows where its terminals sit: a tab with one pane on screen is lines, that terminal first.
 			const drawn = panes.length > 1;
 			const tab: TabView = {

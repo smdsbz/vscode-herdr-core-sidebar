@@ -130,6 +130,47 @@ test('of a stack, the terminal on screen is the first line and the one under it 
 	);
 });
 
+test('a stacked or hidden pane\u2019s terminal is a line of its tab, not of its machine too', () => {
+	const pane = (terminal: string, more: object = {}) => ({ id: `p-${terminal}`, type: 'block', content: { terminal }, ...more });
+	/** The local document with the first tab\u2019s panes arranged as `root`: all else is as it is. */
+	const local = (root: unknown) => {
+		const [first, ...otherTabs] = LOCAL_DOC.spaces[0].tabs;
+		const [firstSpace, ...otherSpaces] = LOCAL_DOC.spaces;
+		return machines([PROJECT], new Map<string, unknown>([['', { spaces: [{ ...firstSpace, tabs: [{ ...first, root }, ...otherTabs] }, ...otherSpaces] }]]))[0];
+	};
+	const cases: [string, unknown][] = [
+		['stacked', { type: 'stack', active: 'p-t2', children: [pane('t2'), pane('t3')] }],
+		['hidden', { type: 'row', children: [pane('t2'), pane('t3', { hidden: true })] }],
+	];
+	for (const [how, root] of cases) {
+		const shown = local(root);
+		assert.deepEqual(
+			shown.spaces[0].tabs[0].rows.map((row) => [row.address, row.paneId]),
+			[
+				['t2', 'p-t2'],
+				['t3', null],
+				['t10', null],
+			],
+			`${how}: under its tab, after the one on screen and before the helper`,
+		);
+		assert.deepEqual(shown.rows.map((row) => row.address), ['t11', 't13'], `${how}: the machine\u2019s lines are what they are without that pane`);
+	}
+	// The same on another machine: t4 on screen, the column with t5 and t6 under it in the stack.
+	const { children } = SPLIT_DOC.spaces[0].tabs[0].root;
+	const remoteDoc = { spaces: [{ ...SPLIT_DOC.spaces[0], tabs: [{ ...SPLIT_DOC.spaces[0].tabs[0], root: { type: 'stack', active: children[0].id, children } }] }] };
+	const remote = machines([], new Map<string, unknown>([['build-box', remoteDoc]]))[1];
+	assert.deepEqual(
+		remote.spaces[0].tabs[0].rows.map((row) => [row.address, row.paneId]),
+		[
+			['build-box/t4', children[0].id],
+			['build-box/t5', null],
+			['build-box/t6', null],
+		],
+		'stacked on another machine: under its tab',
+	);
+	assert.deepEqual(remote.rows.map((row) => row.address), ['build-box/t9'], 'stacked on another machine: the machine\u2019s line is the one in no tab');
+});
+
 test('a terminal nobody named is called by its program, after what its agent reports', () => {
 	const unnamed = [
 		terminal('t20', { ...IN_PROJECT, status: { state: 'working', app: 'claude', msg: 'Reading src' } }),
