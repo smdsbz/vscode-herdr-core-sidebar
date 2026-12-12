@@ -10,9 +10,9 @@ const GO_TO_TERMINAL = 'Go to terminal';
 
 /**
  * Tells the person, in a toast, when the agent of a terminal attached in VS Code is done, blocked or has
- * failed, and takes them there — unless they are at that terminal already, and see it happen. The toast
- * is closed by Dismiss, by its ×, or by its time running out. A terminal that is killed is said to be
- * closed, wherever the person is.
+ * failed, and takes them there — unless it is the terminal in front in this window, which shows it itself,
+ * whether or not the window has the focus. The toast is closed by Dismiss, by its ×, or by its time running
+ * out. A terminal that is killed is said to be closed, wherever the person is.
  */
 export class TerminalNotifier implements vscode.Disposable {
 	private readonly tracker: NoticeTracker;
@@ -40,7 +40,7 @@ export class TerminalNotifier implements vscode.Disposable {
 
 	private async tell(event: EventParams): Promise<void> {
 		const notice = this.tracker.changed(event);
-		if (!notice || this.terminals.lookedAt(notice.address)) {
+		if (!notice || this.terminals.inFront(notice.address)) {
 			return;
 		}
 		const { address, kind } = notice;

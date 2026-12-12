@@ -98,6 +98,14 @@ export class TerminalManager implements vscode.Disposable {
 		return address === this.active && vscode.window.state.focused;
 	}
 
+	/**
+	 * Whether that terminal is the one in front in this window. Nothing of it is told in this window,
+	 * whether or not the window has the focus: when the person looks at this window, it shows what happened.
+	 */
+	inFront(address: string): boolean {
+		return address === this.active;
+	}
+
 	/** The colors or cell size a terminal is drawn with changed. */
 	updateDisplay(): void {
 		for (const session of this.sessions.values()) {

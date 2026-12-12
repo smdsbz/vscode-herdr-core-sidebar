@@ -143,7 +143,7 @@ suite('herdr-core sidebar', () => {
 		});
 	});
 
-	suite('the terminal the person is at', () => {
+	suite('the terminal in front', () => {
 		const KEY = 'watched';
 		const FOLDER = tmpdir();
 		let watcher: HcWatcher;
@@ -214,22 +214,26 @@ suite('herdr-core sidebar', () => {
 			toasts.shown.length = 0;
 		});
 
-		test('is told of the terminal in front while the window has not the focus: the person is elsewhere', async () => {
+		test('is told nothing of the terminal in front while the window has not the focus either', async () => {
 			manager.open(address);
 			await until(() => front(address), 'the terminal in front');
 			focus.set(false);
+			toasts.shown.length = 0;
 			await reports('working');
 			await reports('blocked|Need a decision');
-			await until(() => toasts.shown.length === 1, 'the notification');
-			assert.deepEqual(toasts.shown[0], { kind: 'warning', message: `fake-agent (${address}) is blocked: Need a decision`, buttons: [DISMISS, GO_TO_TERMINAL] });
-			toasts.shown.length = 0;
+			await reports('done|Finished while you are elsewhere');
+			assert.deepEqual(toasts.shown, []);
 		});
 
-		test('is told nothing once the window has the focus again', async () => {
-			focus.set(true);
+		test('is told of a terminal that is attached but not in front, with the window not focused either', async () => {
+			manager.open(other);
+			await until(() => front(other), 'the other terminal in front');
+			toasts.shown.length = 0;
 			await reports('working');
-			await reports('done|Finished in front of you');
-			assert.deepEqual(toasts.shown, []);
+			await reports('done|All tests pass again');
+			await until(() => toasts.shown.length === 1, 'the notification');
+			assert.deepEqual(toasts.shown[0], { kind: 'info', message: `fake-agent (${address}) is done: All tests pass again`, buttons: [DISMISS, GO_TO_TERMINAL] });
+			toasts.shown.length = 0;
 		});
 	});
 
