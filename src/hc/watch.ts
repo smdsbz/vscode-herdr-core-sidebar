@@ -241,14 +241,22 @@ export class HcWatcher {
 	private async subscribe(conn: HcConnection): Promise<void> {
 		const entry = { stream: null as HcStream | null, line: Buffer.alloc(0), owed: 0 };
 		this.events = entry;
+		// A line that comes in with the reply tells of a later moment than the snapshot does. Applied before the
+		// snapshot is in, it is dropped for a terminal the table does not have yet, or wiped by the snapshot.
+		const waiting: Buffer[] = [];
+		let current = false;
 		const { result, stream } = await conn.openStream<{ seq: number; terminals?: Terminal[]; channel: number }>('events.subscribe', {}, {
-			data: (chunk) => this.onEventBytes(entry, chunk),
+			data: (chunk) => (current ? this.onEventBytes(entry, chunk) : waiting.push(chunk)),
 			close: () => this.onEventsGone(entry),
 			drop: () => this.onEventsGone(entry),
 		});
 		entry.stream = stream;
 		this.store.replace(result.terminals ?? []);
+		current = true;
 		this.replaceEmitter.fire();
+		for (const chunk of waiting) {
+			this.onEventBytes(entry, chunk);
+		}
 		this.flushCredit(entry);
 	}
 

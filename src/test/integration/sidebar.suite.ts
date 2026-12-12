@@ -6,6 +6,7 @@ import { terminalDisplay } from '../../terminal/display';
 import { TerminalManager } from '../../terminal/manager';
 import { TerminalNotifier } from '../../terminal/notifier';
 import { HcWatcher } from '../../hc/watch';
+import { HcConnection } from '../../hc/connection';
 import { findSpace, spacesOf, tabsOf, terminalsOf } from '../../hc/document';
 import { LayoutEditor, type Place } from '../../hc/editor';
 import { tabName } from '../../hc/names';
@@ -29,7 +30,7 @@ suite('herdr-core sidebar', () => {
 	suiteSetup(function () {
 		this.timeout(60000);
 		toasts.record();
-		return Agents.start({ alpha: 'working', beta: 'blocked|Need your approval', gamma: 'working' }).then((started) => {
+		return Agents.start({ alpha: 'working', beta: 'blocked|Need your approval', gamma: 'working', racing: 'working' }).then((started) => {
 			agents = started;
 		});
 	});
@@ -541,6 +542,41 @@ suite('herdr-core sidebar', () => {
 			answer = '';
 			await newTab();
 			assert.deepEqual(called(), ['1', 'build', '3']);
+		});
+	});
+
+	suite('the table a connection starts with', () => {
+		test('has what changed while the snapshot was on its way', async () => {
+			const SAID = 'After the snapshot was taken';
+			const address = agents.address.racing;
+			const open = HcConnection.prototype.openStream;
+			let reached = false;
+			// One subscribe is held past its reply until the report reached the connection, as one does that came in with the reply.
+			HcConnection.prototype.openStream = async function (this: HcConnection, method, params, callbacks) {
+				const opened = await open.call(this, method, params, {
+					...callbacks,
+					data: (chunk: Buffer) => {
+						callbacks.data(chunk);
+						if (chunk.toString('utf8').includes(`"terminal":"${address}"`) && chunk.toString('utf8').includes(`"msg":"${SAID}"`)) {
+							reached = true;
+						}
+					},
+				});
+				if (method === 'events.subscribe') {
+					agents.say('racing', `blocked|${SAID}`);
+					await until(() => reached, 'the report to reach the connection');
+				}
+				return opened;
+			} as typeof HcConnection.prototype.openStream;
+			const fresh = new HcWatcher(() => {});
+			try {
+				fresh.start();
+				await until(() => fresh.state.kind === 'ready', 'a second connection');
+				assert.equal(fresh.store.get(address)?.status?.state, 'blocked');
+			} finally {
+				HcConnection.prototype.openStream = open;
+				fresh.dispose();
+			}
 		});
 	});
 

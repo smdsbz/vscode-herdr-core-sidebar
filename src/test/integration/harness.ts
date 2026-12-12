@@ -50,20 +50,23 @@ export type Status = 'working' | 'blocked' | 'error' | 'done' | 'idle';
 /** What a stand-in agent is told to report: a status, and what it says with it. */
 export type Report = Status | `${Status}|${string}`;
 
+/** A terminal as `hc ls` tells it: its status is one word here, where the core's record has an object. */
+type ListedTerminal = Omit<Terminal, 'status'> & { status?: string | null };
+
 /** Stand-in agents in an hc core of this run's own, told what to report through files. */
 export class Agents {
 	readonly address: Record<string, string> = {};
 	/** The terminals started without a name so far, oldest first. */
 	private readonly unnamed: string[] = [];
 
-	private readonly names: string[];
+	private readonly reports: Record<string, Report>;
 
 	private constructor(
 		private readonly hc: string,
 		private readonly dir: string,
-		names: string[],
+		reports: Record<string, Report>,
 	) {
-		this.names = names;
+		this.reports = reports;
 	}
 
 	/** A stand-in agent by each name, reporting what it is given. */
@@ -72,7 +75,7 @@ export class Agents {
 		if (process.env.HC_SESSION !== SESSION) {
 			throw new Error(`HC_SESSION is not ${SESSION}: the tests would talk to the core the person uses`);
 		}
-		const agents = new Agents(await resolveHc(undefined), mkdtempSync(join(tmpdir(), 'herdr-core-sidebar-tests-')), Object.keys(reports));
+		const agents = new Agents(await resolveHc(undefined), mkdtempSync(join(tmpdir(), 'herdr-core-sidebar-tests-')), reports);
 		await agents.reset();
 		const script = join(agents.dir, 'fake-agent.sh');
 		writeFileSync(script, AGENT);
@@ -80,7 +83,7 @@ export class Agents {
 			agents.say(name, report);
 			agents.hcRun(['run', '--bg', '--name', name, '--', SH, script, agents.controlOf(name)]);
 		}
-		await until(() => agents.list(), 'the agents to be listed');
+		await until(() => agents.list(), 'the agents to be listed, having reported');
 		return agents;
 	}
 
@@ -133,18 +136,19 @@ export class Agents {
 		return execFileSync(this.hc, args, { env: { ...process.env, HC_SESSION: SESSION }, encoding: 'utf8' });
 	}
 
-	/** Notes each agent's address; true once every one is listed. */
+	/** Notes each agent's address; true once every one is listed with the status it was given. */
 	private list(): boolean {
-		for (const t of this.terminals()) {
+		const listed = this.terminals();
+		for (const t of listed) {
 			if (t.name) {
 				this.address[t.name] = t.address;
 			}
 		}
-		return this.names.every((name) => name in this.address);
+		return Object.entries(this.reports).every(([name, report]) => listed.some((t) => t.address === this.address[name] && t.status === report.split('|')[0]));
 	}
 
-	private terminals(): Terminal[] {
-		const listed = JSON.parse(this.hcRun(['ls'])) as Terminal[] | { terminals: Terminal[] };
+	private terminals(): ListedTerminal[] {
+		const listed = JSON.parse(this.hcRun(['ls'])) as ListedTerminal[] | { terminals: ListedTerminal[] };
 		return Array.isArray(listed) ? listed : listed.terminals;
 	}
 
