@@ -15,7 +15,7 @@ import { HcWatcher } from '../../hc/watch';
 import { SidebarActions, type MachineTools } from '../../view/actions';
 import { HcInstaller } from '../../view/installer';
 import { HcMachines } from '../../view/machines';
-import { Toasts, stopCore, until } from './harness';
+import { Toasts, sleep, stopCore, until } from './harness';
 
 const INSTALL_HC = 'Install hc';
 const CANCEL = 'Cancel';
@@ -369,6 +369,37 @@ suite('machines and a missing hc', () => {
 				assert.deepEqual(toasts.shown.slice(told), [{ kind: 'error', message: "herdr-core sidebar: hc's installer failed: hc: the download failed", buttons: [] }]);
 			} finally {
 				restore();
+			}
+		});
+
+		test('a core that cannot be reached is tried again five seconds apart, five times, then only a refresh connects', async () => {
+			/** When each failed attempt was told of. */
+			const failedAt: number[] = [];
+			const mine = new HcWatcher((text) => {
+				if (text.startsWith('connection failed')) {
+					failedAt.push(Date.now());
+				}
+			});
+			hide();
+			try {
+				mine.start();
+				// The first attempt and five retries: each failure is told, then nothing is tried any more.
+				await until(() => failedAt.length >= 6, 'six attempts to be made', 30000);
+				await sleep(6500);
+				restore();
+				await sleep(1500);
+				assert.equal(failedAt.length, 6, 'no attempt after the five retries, whether or not hc is back');
+				assert.ok(mine.state.kind === 'error' && mine.state.missing === true, 'the last failure is still what is shown');
+				mine.refresh();
+				await until(() => mine.state.kind === 'ready', 'the core, once refreshed');
+			} finally {
+				restore();
+				mine.dispose();
+			}
+			const between = failedAt.slice(1).map((at, index) => at - failedAt[index]);
+			assert.equal(between.length, 5, 'the first attempt and five retries');
+			for (const ms of between) {
+				assert.ok(ms >= 4500 && ms <= 7000, `five seconds from one attempt to the next, not ${between} ms each`);
 			}
 		});
 	});

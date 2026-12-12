@@ -16,7 +16,7 @@ The numbered markers in the picture:
 - **Tabs as thumbnails.** A tab split into several terminals becomes one thumbnail. The boxes sit where the terminals sit in the real tab: a tab split left, top-right and bottom-right is drawn the same way, and clicking a box enters that terminal. A tab with a single terminal on screen is not drawn: its terminals are lines under the tab's row.
 - **Change the layout from the sidebar.** Start a space on any machine, add a tab, split a terminal to the right or down, rename, and close. It is the layout herdr-app keeps in hc, so both stay in step.
 - **Every terminal, the project's in front.** The list holds every terminal hc knows about, on this computer and on the machines added over ssh. With a project open, the spaces related to it are expanded and the rest is folded, so its terminals are the ones in front; with nothing open, everything is expanded.
-- **Always current.** The list follows hc's event stream, so terminals appear, change status and disappear as it happens. If the core restarts, the list and your open terminals reconnect on their own.
+- **Always current.** The list follows hc's event stream, so terminals appear, change status and disappear as it happens. If the core restarts, the list and your open terminals reconnect on their own: a core that cannot be reached is tried again every five seconds, five times. After that, Refresh connects again.
 - **Agent status at a glance.** The colored dot next to each terminal and tab shows what its agent reported to hc (working, blocked or error), and whether you have looked at it since it last stopped working.
 - **Told when an agent needs you.** A terminal that is open in VS Code reports that it is blocked, has failed or is done: a notification says so, with a button that takes you to it.
 - **Other machines, from the sidebar.** Add a machine you reach with ssh, and have hc installed there when it has none.
@@ -157,7 +157,7 @@ In a remote window the extension runs on the remote machine, so it lists that ma
 ## Commands
 
 - **herdr-core sidebar: Add Machine** (also the **+** in the view's title bar): adds a machine you reach with ssh. See [Other machines](#other-machines).
-- **herdr-core sidebar: Refresh** (also the refresh button in the view's title bar): drops the connection and reads everything again.
+- **herdr-core sidebar: Refresh** (also the refresh button in the view's title bar): drops the connection and reads everything again, and starts the connecting over when hc could not be reached.
 
 ## Developing
 

@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { Buffer } from 'node:buffer';
 import { randomBytes } from 'node:crypto';
 import { realpathSync } from 'node:fs';
 import { parseHexColor } from '../hc/color';
@@ -43,6 +44,8 @@ export class TerminalsView implements vscode.WebviewViewProvider {
 		view.onDidChangeVisibility(() => {
 			this.log(`view visibility -> ${view.visible}`);
 			if (view.visible) {
+				// The webview is kept while the view is hidden: told it was opened again, it starts over as a remount once made it.
+				void view.webview.postMessage({ type: 'opened' } satisfies ToWebviewMessage);
 				this.push();
 			}
 		});
@@ -105,6 +108,7 @@ export class TerminalsView implements vscode.WebviewViewProvider {
 			}),
 		};
 		this.last = stateView;
+		this.log(`state pushed: ${Buffer.byteLength(JSON.stringify(stateView))} bytes`);
 		void view.webview.postMessage({ type: 'state', state: stateView } satisfies ToWebviewMessage);
 	}
 
@@ -128,6 +132,7 @@ export class TerminalsView implements vscode.WebviewViewProvider {
 				break;
 			case 'ready':
 				// The webview's script just started (or started again after being remounted): it has no list yet.
+				this.log('webview ready');
 				this.push(true);
 				break;
 			case 'theme':

@@ -29,7 +29,8 @@ export function activate(context: vscode.ExtensionContext): void {
 		notifier,
 		machines,
 		installer,
-		vscode.window.registerWebviewViewProvider(VIEW_ID, view),
+		// Kept while hidden, which costs memory: opened again, the list is there at once instead of after a remount.
+		vscode.window.registerWebviewViewProvider(VIEW_ID, view, { webviewOptions: { retainContextWhenHidden: true } }),
 		vscode.commands.registerCommand('herdr-core-sidebar.refresh', () => watcher.refresh()),
 		vscode.commands.registerCommand('herdr-core-sidebar.addMachine', () => view.addMachine()),
 		// What clicking a row does, by address. Not in the Command Palette: it takes the address.

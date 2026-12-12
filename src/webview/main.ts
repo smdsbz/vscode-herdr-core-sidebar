@@ -587,6 +587,10 @@ window.addEventListener('message', (event: MessageEvent<ToWebviewMessage>) => {
 	const message = event.data;
 	if (message.type === 'state') {
 		render(message.state);
+	} else if (message.type === 'opened') {
+		// The page was kept while the view was hidden: what held for the opening before ends here, as a remount once ended it.
+		byHand.clear();
+		hideMenu();
 	} else if (message.type === 'theme') {
 		post({ type: 'theme', facts: readTheme() });
 	}

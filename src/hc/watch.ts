@@ -24,7 +24,11 @@ export interface Reattacheable {
 }
 
 const DOC_SETTLE_MS = 50;
-const MAX_RETRY_MS = 15_000;
+/** Once an attempt to connect failed: waited this long before the next one, and there are this many next ones at most. */
+const RETRY_MS = 5_000;
+const MAX_RETRIES = 5;
+/** Waited once a connection that was made has ended, before connecting again. */
+const LOST_MS = 1_000;
 const MACHINE_POLL_MS = 15_000;
 
 /**
@@ -62,6 +66,8 @@ export class HcWatcher {
 	private disposed = false;
 	private wake: (() => void) | null = null;
 	private reconnectNow = false;
+	/** Attempts that failed one after the other; a refresh, or a connection that was made, starts them over. */
+	private failures = 0;
 
 	constructor(private readonly log: (message: string) => void) {}
 
@@ -77,10 +83,11 @@ export class HcWatcher {
 		void this.run();
 	}
 
-	/** Drops the session and connects again: a new core, a new `hc`, or just a clean read. */
+	/** Drops the session and connects again: a new core, a new `hc`, or just a clean read. It is also what connects again once the attempts were given up. */
 	refresh(): void {
 		this.log('refreshing');
 		this.reconnectNow = true;
+		this.failures = 0;
 		this.wake?.();
 		this.connection?.dispose();
 	}
@@ -129,13 +136,24 @@ export class HcWatcher {
 		this.changeEmitter.fire();
 	}
 
+	/**
+	 * Connects, and connects again while the core cannot be reached: five seconds after each failure,
+	 * five retries at the most. Then the last error stays until a refresh asks to connect again.
+	 */
 	private async run(): Promise<void> {
-		let attempt = 0;
+		let wait: number | null = 0;
 		while (!this.disposed) {
-			let connected = false;
+			await this.pause(wait);
+			if (this.disposed) {
+				return;
+			}
+			this.reconnectNow = false;
+			let failed = false;
+			let lost = false;
 			try {
-				connected = await this.connectOnce();
+				lost = await this.connectOnce();
 			} catch (error) {
+				failed = true;
 				if (!this.disposed) {
 					const message = error instanceof Error ? error.message : String(error);
 					this.log(`connection failed: ${message}`);
@@ -145,10 +163,16 @@ export class HcWatcher {
 			if (this.disposed) {
 				return;
 			}
-			attempt = connected ? 0 : attempt + 1;
-			const now = this.reconnectNow;
-			this.reconnectNow = false;
-			await this.pause(now ? 0 : Math.min(1000 * 2 ** Math.min(attempt, 4), MAX_RETRY_MS));
+			if (this.reconnectNow) {
+				// A refresh cut this attempt short: the next one is the first of its own round, right now.
+				wait = 0;
+			} else if (failed) {
+				this.failures += 1;
+				wait = this.failures > MAX_RETRIES ? null : RETRY_MS;
+			} else {
+				this.failures = 0;
+				wait = lost ? LOST_MS : 0;
+			}
 		}
 	}
 
@@ -372,9 +396,10 @@ export class HcWatcher {
 		this.changeEmitter.fire();
 	}
 
-	private pause(ms: number): Promise<void> {
+	/** Waits `ms`, less when woken; with null, it waits for the wake alone. */
+	private pause(ms: number | null): Promise<void> {
 		return new Promise((resolve) => {
-			const timer = setTimeout(() => done(), ms);
+			const timer = ms === null ? undefined : setTimeout(() => done(), ms);
 			const done = (): void => {
 				clearTimeout(timer);
 				this.wake = null;

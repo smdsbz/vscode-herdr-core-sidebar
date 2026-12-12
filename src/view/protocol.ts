@@ -100,7 +100,8 @@ export interface ViewState {
 	machines: MachineView[];
 }
 
-export type ToWebviewMessage = { type: 'state'; state: ViewState } | { type: 'theme' };
+/** `opened`: the view became visible again. The webview is kept while the view is hidden, so what is to hold for one opening only starts over when it is told. */
+export type ToWebviewMessage = { type: 'state'; state: ViewState } | { type: 'theme' } | { type: 'opened' };
 
 /** What the sidebar asks for. A change names its place so it lands on the right machine. */
 export type FromWebviewMessage =
