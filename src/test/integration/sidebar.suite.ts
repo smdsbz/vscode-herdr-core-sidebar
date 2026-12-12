@@ -75,7 +75,7 @@ suite('herdr-core sidebar', () => {
 			await until(() => attached('beta').length === 1, 'beta as a VS Code terminal');
 			await sleep(600);
 			assert.deepEqual(toasts.shown, []);
-			agents.say('alpha', 'blocked|Allow this command?');
+			await agents.say('alpha', 'blocked|Allow this command?');
 			await until(() => toasts.shown.length === 1, 'a notification');
 			assert.deepEqual(toasts.shown[0], { kind: 'warning', message: `alpha (${agents.address.alpha}) is blocked: Allow this command?`, buttons: [DISMISS, GO_TO_TERMINAL] });
 			toasts.shown.length = 0;
@@ -85,8 +85,8 @@ suite('herdr-core sidebar', () => {
 			attached('beta')[0].dispose();
 			await until(() => attached('beta').length === 0, 'beta to be closed');
 			await sleep(400);
-			agents.say('alpha', 'blocked|Another one');
-			agents.say('beta', 'done|Finished the build');
+			await agents.say('alpha', 'blocked|Another one');
+			await agents.say('beta', 'done|Finished the build');
 			await sleep(1500);
 			assert.deepEqual(toasts.shown, []);
 		});
@@ -94,10 +94,10 @@ suite('herdr-core sidebar', () => {
 		test('has its tab brought to the front by Go to terminal', async () => {
 			manager.open(agents.address.beta);
 			await until(() => inFront('beta'), 'beta in front');
-			agents.say('alpha', 'working');
+			await agents.say('alpha', 'working');
 			await until(() => word('alpha') === 'working', 'alpha working');
 			toasts.answer = GO_TO_TERMINAL;
-			agents.say('alpha', 'blocked|Second attempt');
+			await agents.say('alpha', 'blocked|Second attempt');
 			await until(() => inFront('alpha'), 'alpha in front');
 			assert.equal(attached('alpha').length, 1);
 			toasts.shown.length = 0;
@@ -106,11 +106,11 @@ suite('herdr-core sidebar', () => {
 		test('is opened again by Go to terminal once its tab was closed', async () => {
 			manager.open(agents.address.beta);
 			await until(() => inFront('beta'), 'beta in front');
-			agents.say('alpha', 'working');
+			await agents.say('alpha', 'working');
 			await until(() => word('alpha') === 'working', 'alpha working');
 			let choose: ((button: string) => void) | undefined;
 			toasts.answer = () => new Promise<string | undefined>((resolve) => (choose = resolve));
-			agents.say('alpha', 'blocked|After a pause');
+			await agents.say('alpha', 'blocked|After a pause');
 			await until(() => toasts.shown.length === 1, 'the notification');
 			toasts.shown.length = 0;
 			attached('alpha')[0].dispose();
@@ -123,11 +123,11 @@ suite('herdr-core sidebar', () => {
 		test('is gone from hc when Go to terminal is chosen: that is told, and nothing is opened', async () => {
 			manager.open(agents.address.beta);
 			await until(() => inFront('beta'), 'beta in front');
-			agents.say('alpha', 'working');
+			await agents.say('alpha', 'working');
 			await until(() => word('alpha') === 'working', 'alpha working');
 			let choose: ((button: string) => void) | undefined;
 			toasts.answer = () => new Promise<string | undefined>((resolve) => (choose = resolve));
-			agents.say('alpha', 'done|All good');
+			await agents.say('alpha', 'done|All good');
 			await until(() => toasts.shown.length === 1, 'the notification');
 			assert.deepEqual(toasts.shown[0], { kind: 'info', message: `alpha (${agents.address.alpha}) is done: All good`, buttons: [DISMISS, GO_TO_TERMINAL] });
 			toasts.shown.length = 0;
@@ -158,7 +158,7 @@ suite('herdr-core sidebar', () => {
 		const front = (of: string): boolean => vscode.window.activeTerminal?.name.endsWith(` (${of})`) === true;
 		/** The agent reports something else; the extension is given time to tell it. */
 		async function reports(report: Report): Promise<void> {
-			agents.say(KEY, report);
+			await agents.say(KEY, report);
 			await until(() => word() === report.split('|')[0], `the agent to report "${report}"`);
 			await sleep(1000);
 		}
@@ -280,9 +280,9 @@ suite('herdr-core sidebar', () => {
 		test('is what the list calls the terminal, and follows what its agent reports', async () => {
 			manager.open(address);
 			await until(() => tab()?.name === `fake-agent · Fix login (${address})`, 'the tab to be named as the list names it');
-			agents.say(KEY, 'working|Run the tests');
+			await agents.say(KEY, 'working|Run the tests');
 			await until(() => tab()?.name === `fake-agent · Run the tests (${address})`, 'the tab to follow what the agent reports');
-			agents.say(KEY, 'idle');
+			await agents.say(KEY, 'idle');
 			await until(() => tab()?.name === `fake-agent (${address})`, 'its app once the agent says nothing');
 		});
 
@@ -335,7 +335,7 @@ suite('herdr-core sidebar', () => {
 		});
 
 		test('is done until the terminal is opened: then the turn is seen, as hc tells every client', async () => {
-			agents.say(KEY, 'done|All checks pass');
+			await agents.say(KEY, 'done|All checks pass');
 			await until(() => record()?.status?.state === 'done' && record()?.turn === 1, 'the turn to end');
 			assert.equal(dot(), 'done');
 			manager.open(address);
@@ -347,9 +347,9 @@ suite('herdr-core sidebar', () => {
 		test('is done again after a turn that ended in front of nobody, until the terminal is opened', async () => {
 			manager.open(other);
 			await until(() => front(other), 'the other terminal in front');
-			agents.say(KEY, 'working');
+			await agents.say(KEY, 'working');
 			await until(() => record()?.status?.state === 'working', 'the agent working');
-			agents.say(KEY, 'done|Checks pass again');
+			await agents.say(KEY, 'done|Checks pass again');
 			await until(() => record()?.status?.state === 'done' && record()?.turn === 2, 'the second turn to end');
 			assert.equal(dot(), 'done');
 			manager.open(address);
@@ -370,7 +370,7 @@ suite('herdr-core sidebar', () => {
 		test('is not held against an agent that had finished before it was listed', async () => {
 			const late = await agents.nameless('late', FOLDER, 'working');
 			await until(() => watcher.store.get(late)?.status?.state === 'working', 'the late agent working');
-			agents.say('late', 'done');
+			await agents.say('late', 'done');
 			await until(() => watcher.store.get(late)?.status?.state === 'done' && watcher.store.get(late)?.turn === 1, 'the late agent to finish');
 			const fresh = new HcWatcher(() => {});
 			const itsManager = new TerminalManager(fresh, () => terminalDisplay({ fg: null, bg: null, cursor: null }), () => {});
@@ -563,7 +563,7 @@ suite('herdr-core sidebar', () => {
 					},
 				});
 				if (method === 'events.subscribe') {
-					agents.say('racing', `blocked|${SAID}`);
+					await agents.say('racing', `blocked|${SAID}`);
 					await until(() => reached, 'the report to reach the connection');
 				}
 				return opened;
@@ -601,7 +601,7 @@ suite('herdr-core sidebar', () => {
 			toasts.shown.length = 0;
 			let choose: ((button: string) => void) | undefined;
 			toasts.answer = () => new Promise<string | undefined>((resolve) => (choose = resolve));
-			agents.say('gamma', 'blocked|Allow this command?');
+			await agents.say('gamma', 'blocked|Allow this command?');
 			await until(() => toasts.shown.length === 1, 'the notification');
 			assert.deepEqual(toasts.shown[0], { kind: 'warning', message: `gamma (${agents.address.gamma}) is blocked: Allow this command?`, buttons: [DISMISS, GO_TO_TERMINAL] });
 			choose?.(GO_TO_TERMINAL);

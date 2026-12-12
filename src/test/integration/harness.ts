@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { rename } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
@@ -53,6 +54,30 @@ export type Report = Status | `${Status}|${string}`;
 /** A terminal as `hc ls` tells it: its status is one word here, where the core's record has an object. */
 type ListedTerminal = Omit<Terminal, 'status'> & { status?: string | null };
 
+/** How often, and how many times at most, a control file is replaced again while Windows refuses it. */
+const REPLACE_EVERY_MS = 50;
+const REPLACE_TRIES = 40;
+
+/**
+ * Makes `from` the file `to`, as a rename does. Windows refuses that, with EPERM, while another process has
+ * `to` open, whatever kind of handle it is: a stand-in agent has its control file open for a moment every time
+ * it looks, as may anything else that looks at files on the machine. So it is tried again; what is not that
+ * refusal, or still is after the last try, is thrown.
+ */
+async function renameOver(from: string, to: string): Promise<void> {
+	for (let tries = 1; ; tries++) {
+		try {
+			await rename(from, to);
+			return;
+		} catch (error) {
+			if (tries === REPLACE_TRIES || (error as NodeJS.ErrnoException).code !== 'EPERM') {
+				throw error;
+			}
+			await sleep(REPLACE_EVERY_MS);
+		}
+	}
+}
+
 /** Stand-in agents in an hc core of this run's own, told what to report through files. */
 export class Agents {
 	readonly address: Record<string, string> = {};
@@ -80,7 +105,7 @@ export class Agents {
 		const script = join(agents.dir, 'fake-agent.sh');
 		writeFileSync(script, AGENT);
 		for (const [name, report] of Object.entries(reports)) {
-			agents.say(name, report);
+			await agents.say(name, report);
 			agents.hcRun(['run', '--bg', '--name', name, '--', SH, script, agents.controlOf(name)]);
 		}
 		await until(() => agents.list(), 'the agents to be listed, having reported');
@@ -92,7 +117,7 @@ export class Agents {
 	 * it reports, else by its app. Returns its address.
 	 */
 	async nameless(key: string, folder: string, report: Report): Promise<string> {
-		this.say(key, report);
+		await this.say(key, report);
 		return this.unnamedIn(folder, [SH, join(this.dir, 'fake-agent.sh'), this.controlOf(key)], 'the agent');
 	}
 
@@ -111,10 +136,10 @@ export class Agents {
 	}
 
 	/** What an agent reports next. */
-	say(name: string, report: Report): void {
+	async say(name: string, report: Report): Promise<void> {
 		const file = this.controlOf(name);
 		writeFileSync(`${file}.tmp`, report);
-		renameSync(`${file}.tmp`, file);
+		await renameOver(`${file}.tmp`, file);
 	}
 
 	/** Ends the agent of that name, or the terminal of that address. */
