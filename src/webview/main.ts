@@ -1,4 +1,4 @@
-import type { FromWebviewMessage, MachineView, PaneView, Place, RowView, SpaceView, TabView, ThemeFacts, ToWebviewMessage, ViewState } from '../view/protocol';
+import type { FromWebviewMessage, Guide, MachineView, PaneView, Place, RowView, SpaceView, TabView, ThemeFacts, ToWebviewMessage, ViewState } from '../view/protocol';
 import type { Dot, MachineState } from '../hc/types';
 import { GLYPHS, type Glyph } from './codicons';
 
@@ -353,7 +353,31 @@ function panePart(pane: PaneView, at: number): Part {
 	};
 }
 
-/** A line: one terminal, named by where it is and what it is. The tab's one pane on screen is one too, and keeps its pane's id. */
+/** The tree lines in front of a line under a tab: one cell per level, from the tab down to its terminal. */
+function treePart(tree: readonly Guide[]): Part {
+	return {
+		key: 'tree',
+		tag: 'span',
+		className: 'tree',
+		set: (node) => node.setAttribute('aria-hidden', 'true'),
+		children: () => tree.map(guidePart),
+	};
+}
+
+/** One level of a line's tree lines, as the model names it. */
+function guidePart(guide: Guide, at: number): Part {
+	return {
+		key: String(at),
+		tag: 'span',
+		className: `guide ${guide}`,
+		signature: guide,
+		set: (node) => {
+			node.className = `guide ${guide}`;
+		},
+	};
+}
+
+/** A line: one terminal, named by where it is and what it is, behind the tree lines that say what started it. The tab's one pane on screen is one too, and keeps its pane's id. */
 function rowPart(row: RowView): Part {
 	return {
 		key: row.address,
@@ -368,7 +392,7 @@ function rowPart(row: RowView): Part {
 			}
 			node.classList.toggle('open', row.open);
 		},
-		children: () => [dotPart(row.dot), textPart('title', 'title', row.row)],
+		children: () => [...(row.tree.length > 0 ? [treePart(row.tree)] : []), dotPart(row.dot), textPart('title', 'title', row.row)],
 	};
 }
 

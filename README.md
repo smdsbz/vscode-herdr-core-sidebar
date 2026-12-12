@@ -7,7 +7,7 @@ Pick a [herdr-core](https://herdr.dev/core) terminal from the Secondary Side Bar
 The numbered markers in the picture:
 
 1. The **herdr-core sidebar** view, in the Secondary Side Bar.
-2. A **thumbnail**: one box per terminal, in the tab's own arrangement. A terminal of the tab without a box of its own, here `my-service / fix-login`, is a line under the thumbnail. A terminal that is in no tab, here `my-service / scratch`, is a line under its machine.
+2. A **thumbnail**: one box per terminal, in the tab's own arrangement. A terminal of the tab without a box of its own, here the helper `my-service / fix-login`, is a line under the thumbnail, joined to it by a tree line. A terminal that is in no tab, here `my-service / scratch`, is a line under its machine.
 3. The terminal opens in VS Code's **terminal panel**. The sidebar stays put, so you can keep picking.
 
 ## Features
@@ -46,6 +46,7 @@ Below that the list has three levels, as herdr-app arranges them. Each row that 
 - **Tab row.** Marked with a layout. A piece of work in the space, with a name or a number. Its dot shows the most urgent status among the tab's agents. The pencil renames it, and the trash closes it.
 - **Thumbnail.** Only a tab with more than one terminal on screen has one. Each box is one terminal in that tab, with its status dot, its name (when nobody named it: its agent and what it reports, or its program) and a second line with the folder it is in. A box with a highlighted border is already open in VS Code. Right-click a box to split it or to close that terminal. A name too wide for its box is cut short with `…`, and so is one too wide for a line; hover to see the details.
 - **Rows under a tab.** A tab with a single terminal on screen has no thumbnail: that terminal is a line under the tab's row, `tools / db-migrate` below, and the terminals that belong to the tab but have no place on screen are lines under it, such as helpers started by one of its agents, or panes that are stacked or hidden. Right-click a line to close that terminal; the first line of such a tab can be split too.
+- **Helpers as a tree.** The helpers an agent starts hang from the terminal that started it, each one level further in and joined to it by tree lines, helpers of helpers included. Under a thumbnail they hang from the thumbnail itself, in the order of the boxes. Every helper is always listed, and reads `folder / name` like any terminal. A helper that is `done` colors its own line, not the dot of its tab.
 - **Loose terminals.** Lines under a machine: terminals that are in no space, for example anything started with `hc run`. They read `folder / name`.
 
 <img src="images/all-terminals.png" alt="The herdr-core sidebar view with no folder open: two machines, their spaces, tabs as thumbnails or lines, and loose terminals" width="330">

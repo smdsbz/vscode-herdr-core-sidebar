@@ -2,8 +2,8 @@ import { terminalsOf } from '../hc/document';
 import { layoutTab, type Rect, type TabLayout } from '../hc/layout';
 import { reportOf, spaceName, tabName, terminalName } from '../hc/names';
 import { folderName, isInside, type PathCase } from '../hc/paths';
-import { SPACE_LABEL, TAB_LABEL, WHERE_LABEL, agentOf, currentFolder, isRecord, machineOf, seenTurn, statusDot, statusWord, urgentDot, type JsonRecord, type MachineInfo, type Terminal } from '../hc/types';
-import type { ItemView, MachineView, PaneView, SpaceView, TabView } from './protocol';
+import { SPACE_LABEL, TAB_LABEL, WHERE_LABEL, agentOf, currentFolder, isRecord, machineOf, seenTurn, statusDot, statusWord, urgentDot, type Dot, type JsonRecord, type MachineInfo, type Terminal } from '../hc/types';
+import type { Guide, ItemView, MachineView, PaneView, SpaceView, TabView } from './protocol';
 
 export interface ScopeFolder {
 	path: string;
@@ -169,17 +169,26 @@ export function buildMachines(input: ModelInput): MachineView[] {
 			);
 			// Only a split shows where its terminals sit: a tab with one pane on screen is lines, that terminal first.
 			const drawn = panes.length > 1;
+			// A helper that is done does not count into the dot of its tab, as herdr-app ranks an agent; its own line shows it.
+			const dotOf = (t: Terminal): Dot => {
+				const dot = statusDot(t, seen(t));
+				return dot === 'done' && tabHelpers.includes(t) ? 'idle' : dot;
+			};
 			const tab: TabView = {
 				key: `${String(entry.space.id ?? entry.spaceIndex)}\u0000${String(entry.tab.id ?? entry.tabIndex)}`,
 				spaceId: idOf(entry.space),
 				tabId: idOf(entry.tab),
 				title: tabName(entry.tab, terminals, entry.tabIndex),
-				dot: urgentDot(terminals.map((t) => statusDot(t, seen(t)))),
+				dot: urgentDot(terminals.map(dotOf)),
 				panes: drawn ? panes : [],
-				rows: [
-					...(drawn ? [] : panes.flatMap((pane) => (pane.address === null ? [] : [{ address: pane.address, paneId: pane.paneId }]))),
-					...[...aside, ...tabHelpers.map((t) => t.address)].map((address) => ({ address, paneId: null })),
-				].map((line) => ({ ...line, ...item(line.address) })),
+				rows: tabLines(
+					[
+						...(drawn ? [] : panes.flatMap((pane) => (pane.address === null ? [] : [{ address: pane.address, paneId: pane.paneId }]))),
+						...aside.map((address) => ({ address, paneId: null })),
+					],
+					tabHelpers,
+					drawn ? panes.flatMap((pane) => (pane.address === null ? [] : [pane.address])) : [],
+				).map((line) => ({ ...line, ...item(line.address) })),
 			};
 			const group = bySpace.get(entry.space) ?? { tabs: [], terminals: [], index: entry.spaceIndex };
 			group.tabs.push(tab);
@@ -222,7 +231,7 @@ export function buildMachines(input: ModelInput): MachineView[] {
 				}
 			}
 		}
-		const rows = [...[...clusters.values()].flat(), ...rest.filter((t) => !clusterOf.has(t.address))].map((t) => ({ address: t.address, paneId: null, ...item(t.address) }));
+		const rows = [...[...clusters.values()].flat(), ...rest.filter((t) => !clusterOf.has(t.address))].map((t) => ({ address: t.address, paneId: null, tree: [], ...item(t.address) }));
 
 		// A machine with nothing to show is a line only outside a project, and never one added for a single task.
 		const startable = machine === null || Boolean(!info?.temporary && !scoped);
@@ -248,6 +257,53 @@ function qualify(id: string | null | undefined, machine: string | null): string 
 		return null;
 	}
 	return machine === null || id.includes('/') ? id : `${machine}/${id}`;
+}
+
+/** A line of a tab, before it is described: the tree lines in front of it, and the pane it can be split from. */
+interface TabLine {
+	address: string;
+	paneId: string | null;
+	tree: Guide[];
+}
+
+/**
+ * The lines of a tab, top to bottom. `own` are its panes' terminals that are lines, in their order, each
+ * followed by the helpers under it; `boxes` are the terminals its thumbnail draws, in their order. A helper
+ * hangs under the terminal that started it, and from the thumbnail itself when that is a box.
+ */
+function tabLines(
+	own: readonly { address: string; paneId: string | null }[],
+	helpers: readonly Terminal[],
+	boxes: readonly string[],
+): TabLine[] {
+	const starterOf = (t: Terminal): string => qualify(t.parent, machineOf(t.address)) ?? '';
+	const started = new Map<string, Terminal[]>();
+	for (const t of helpers) {
+		const starter = starterOf(t);
+		started.set(starter, [...(started.get(starter) ?? []), t].sort((a, b) => a.created_ms - b.created_ms));
+	}
+	const lines: TabLine[] = [];
+	const hang = (parent: string, lead: Guide[]): void => {
+		const kids = started.get(parent) ?? [];
+		kids.forEach((kid, at) => {
+			const last = at === kids.length - 1;
+			lines.push({ address: kid.address, paneId: null, tree: [...lead, last ? 'end' : 'branch'] });
+			hang(kid.address, [...lead, last ? 'none' : 'stem']);
+		});
+	};
+	for (const line of own) {
+		lines.push({ ...line, tree: ['stem'] });
+		hang(line.address, ['stem']);
+	}
+	const roots = helpers
+		.filter((t) => boxes.includes(starterOf(t)))
+		.sort((a, b) => boxes.indexOf(starterOf(a)) - boxes.indexOf(starterOf(b)) || a.created_ms - b.created_ms);
+	roots.forEach((root, at) => {
+		const last = at === roots.length - 1;
+		lines.push({ address: root.address, paneId: null, tree: [last ? 'end' : 'branch'] });
+		hang(root.address, [last ? 'none' : 'stem']);
+	});
+	return lines;
 }
 
 /** What a terminal shows as itself: in a pane, and on a line. */

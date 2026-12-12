@@ -27,12 +27,21 @@ export interface PaneView extends ItemView {
 	h: number;
 }
 
+/**
+ * One level of the tree lines in front of a line under a tab: `stem` is where a level's line passes
+ * by, `branch` and `end` where the line comes down from above and turns into this one, `end` as
+ * the last on its level, and `none` where a level is not reached.
+ */
+export type Guide = 'stem' | 'branch' | 'end' | 'none';
+
 export interface RowView extends ItemView {
 	address: string;
 	/** How the line names it: "folder / name". */
 	row: string;
 	/** Its pane, to split from, when the line is the tab's only one on screen; null for a terminal with no pane on screen. */
 	paneId: string | null;
+	/** The tree lines in front of the line, one per level from its tab down to it: a helper sits a level under the terminal that started it. None under a machine. */
+	tree: Guide[];
 }
 
 /** A tab of a space on a machine: where a change is made. The machine is null for this one. */
@@ -52,7 +61,7 @@ export interface TabView {
 	dot: Dot;
 	/** Its panes at their places, while it is drawn as its layout. */
 	panes: PaneView[];
-	/** The tab's one terminal on screen when it is lines, then its terminals without a pane on screen: stacked, hidden, or helpers of its agents. */
+	/** The tab's one terminal on screen when it is lines, then its terminals without a pane on screen: stacked, hidden, or helpers of its agents, each helper a level under the terminal that started it. */
 	rows: RowView[];
 }
 

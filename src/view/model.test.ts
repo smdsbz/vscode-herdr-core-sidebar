@@ -111,12 +111,12 @@ test('a tab with one pane on screen is lines, not a thumbnail: that terminal fir
 	const withHelper = spaces(machines([PROJECT], DOCS, {}, [terminal('t16', { cwd: 'C:\\Users\\me\\elsewhere', parent: 't8', name: 'lint' })]), null)[0].tabs[1];
 	assert.deepEqual(withHelper.panes, [], 'a helper under it does not make a thumbnail');
 	assert.deepEqual(
-		withHelper.rows.map((row) => [row.address, row.paneId, row.row]),
+		withHelper.rows.map((row) => [row.address, row.paneId, row.row, row.tree]),
 		[
-			['t8', 'p-t8', 'elsewhere / bash'],
-			['t16', null, 'elsewhere / lint'],
+			['t8', 'p-t8', 'elsewhere / bash', ['stem']],
+			['t16', null, 'elsewhere / lint', ['stem', 'end']],
 		],
-		'the terminal on screen is the first line, its helper under it',
+		'the terminal on screen is the first line, its helper one level under it',
 	);
 });
 
@@ -146,13 +146,13 @@ test('a stacked or hidden pane\u2019s terminal is a line of its tab, not of its 
 	for (const [how, root] of cases) {
 		const shown = local(root);
 		assert.deepEqual(
-			shown.spaces[0].tabs[0].rows.map((row) => [row.address, row.paneId]),
+			shown.spaces[0].tabs[0].rows.map((row) => [row.address, row.paneId, row.tree]),
 			[
-				['t2', 'p-t2'],
-				['t3', null],
-				['t10', null],
+				['t2', 'p-t2', ['stem']],
+				['t10', null, ['stem', 'end']],
+				['t3', null, ['stem']],
 			],
-			`${how}: under its tab, after the one on screen and before the helper`,
+			`${how}: the one on screen, the helper under the line of the terminal that started it, then the one out of sight`,
 		);
 		assert.deepEqual(shown.rows.map((row) => row.address), ['t11', 't13'], `${how}: the machine\u2019s lines are what they are without that pane`);
 	}
@@ -259,15 +259,99 @@ test('a tab with no pane on screen is listed, its terminals as lines', () => {
 	assert.deepEqual(hiddenRoot.rows.map((row) => row.address), ['t3', 't11', 't13']);
 	const hiddenStack = local({ type: 'stack', active: 'p-t2', children: [pane('t2', { hidden: true }), pane('t3', { hidden: true })] });
 	assert.deepEqual(
-		hiddenStack.spaces[0].tabs[0].rows.map((row) => [row.address, row.paneId]),
+		hiddenStack.spaces[0].tabs[0].rows.map((row) => [row.address, row.paneId, row.tree]),
 		[
-			['t2', null],
-			['t3', null],
-			['t10', null],
+			['t2', null, ['stem']],
+			['t10', null, ['stem', 'end']],
+			['t3', null, ['stem']],
 		],
-		'every pane of the stack is hidden: all of them are lines',
+		'every pane of the stack is hidden: all of them are lines, the helper under the line that started it',
 	);
 	assert.deepEqual(hiddenStack.rows.map((row) => row.address), ['t11', 't13']);
+});
+
+test('the helpers of a tab hang from its thumbnail as a tree: each under the terminal that started it, roots in the order of the panes, children in the order they were started', () => {
+	// t2 and t3 are the boxes. t2 started t18, then t10; t10 started t17; t3 started t16.
+	const extra = [
+		terminal('t16', { ...IN_PROJECT, parent: 't3', name: 'watch', created_ms: 50 }),
+		terminal('t17', { ...IN_PROJECT, parent: 't10', name: 'lint', created_ms: 40 }),
+		terminal('t18', { ...IN_PROJECT, parent: 't2', name: 'build', created_ms: 20 }),
+	];
+	const first = spaces(machines([PROJECT], DOCS, {}, extra), null)[0].tabs[0];
+	assert.equal(first.panes.length, 2, 'a helper adds no box: the thumbnail is its panes');
+	assert.deepEqual(
+		first.rows.map((row) => [row.address, row.paneId, row.row, row.tree]),
+		[
+			['t18', null, 'app / build', ['branch']],
+			['t10', null, 'app / bash', ['branch']],
+			['t17', null, 'app / lint', ['stem', 'end']],
+			['t16', null, 'app / watch', ['end']],
+		],
+		't2\u2019s helpers in the order they were started, what t10 started under t10, then t3\u2019s; a helper reads like any terminal',
+	);
+});
+
+test('under a tab that is lines, a helper is a level under the line of the terminal that started it', () => {
+	const own = [
+		terminal('t30', { ...IN_PROJECT, name: 'migrate', argv: ['psql'] }),
+		terminal('t31', { ...IN_PROJECT, parent: 't30', name: 'test' }),
+		terminal('t32', { ...IN_PROJECT, parent: 't31', name: 'lint' }),
+	];
+	const doc = new Map<string, unknown>([['', { spaces: [{ id: 'spL', name: 'lines', folder: PROJECT, tabs: [tab('tbL', '', 't30')] }] }]]);
+	const lines = machines([PROJECT], doc, {}, own)[0].spaces[0].tabs[0];
+	assert.deepEqual(lines.panes, []);
+	assert.deepEqual(
+		lines.rows.map((row) => [row.address, row.paneId, row.tree]),
+		[
+			['t30', 'p-t30', ['stem']],
+			['t31', null, ['stem', 'end']],
+			['t32', null, ['stem', 'none', 'end']],
+		],
+		'the terminal on screen is the line under the tab, its helper a level under it, that one\u2019s a level under it',
+	);
+});
+
+test('a helper of a stacked or hidden pane\u2019s terminal is under that line; a helper of a box hangs from the thumbnail, after it', () => {
+	const root = { type: 'row', children: [pane('t2'), { type: 'stack', active: 'p-t3', children: [pane('t3'), pane('t9')] }] };
+	const [first, ...otherTabs] = LOCAL_DOC.spaces[0].tabs;
+	const [firstSpace, ...otherSpaces] = LOCAL_DOC.spaces;
+	const doc = new Map<string, unknown>([['', { spaces: [{ ...firstSpace, tabs: [{ ...first, root }, ...otherTabs] }, ...otherSpaces] }]]);
+	const extra = [
+		terminal('t20', { ...IN_PROJECT, parent: 't9', name: 'deploy' }),
+		terminal('t21', { ...IN_PROJECT, parent: 't20', name: 'check' }),
+	];
+	const shown = machines([PROJECT], doc, {}, extra)[0];
+	assert.deepEqual(
+		shown.spaces[0].tabs[0].rows.map((row) => [row.address, row.tree]),
+		[
+			['t9', ['stem']],
+			['t20', ['stem', 'end']],
+			['t21', ['stem', 'none', 'end']],
+			['t10', ['end']],
+		],
+	);
+	assert.deepEqual(shown.rows.map((row) => row.address), ['t11', 't13'], 'none of them is a line of the machine too');
+});
+
+test('a helper that is done does not make its tab\u2019s dot done; its own line shows it', () => {
+	const done = (address: string, parent: string | null) =>
+		terminal(address, { ...IN_PROJECT, parent, turn: 1, labels: { 'herdr.seen': '0' }, status: { state: 'done', app: 'codex' } });
+	const besideAWorkingBox = machines([PROJECT], DOCS, {}, [done('t20', 't2')])[0].spaces[0].tabs[0];
+	assert.equal(besideAWorkingBox.dot, 'working', 'the box\u2019s own status, not the helper\u2019s done');
+	assert.equal(besideAWorkingBox.rows.find((row) => row.address === 't20')?.dot, 'done');
+	const own = [terminal('t30', { ...IN_PROJECT, status: { state: 'idle', app: 'codex' } }), done('t31', 't30')];
+	const doc = new Map<string, unknown>([['', { spaces: [{ id: 'spD', name: '', folder: PROJECT, tabs: [tab('tbD', '', 't30')] }] }]]);
+	assert.equal(machines([PROJECT], doc, {}, own)[0].spaces[0].tabs[0].dot, 'idle', 'an idle terminal with a helper that is done');
+});
+
+test('a terminal whose parent, a helper, has ended is a line of its machine, as it was', () => {
+	const extra = [
+		terminal('t20', { ...IN_PROJECT, parent: 't2', state: 'finished', exit_code: 0 }),
+		terminal('t21', { ...IN_PROJECT, parent: 't20', name: 'lint' }),
+	];
+	const shown = machines([PROJECT], DOCS, {}, extra)[0];
+	assert.deepEqual(shown.spaces[0].tabs[0].rows.map((row) => row.address), ['t10'], 'the ended helper is no line, and nothing ties its terminal to the tab');
+	assert.deepEqual(shown.rows.map((row) => row.address), ['t11', 't13', 't21'], 'that terminal is a line of its machine, as before');
 });
 
 test('a terminal nobody named is called by its program, after what its agent reports', () => {

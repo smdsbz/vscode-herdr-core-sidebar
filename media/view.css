@@ -301,23 +301,68 @@ button.pane:focus-visible {
 	flex-direction: column;
 }
 
-/* Lines under a tab sit inside it, past its heading; a machine's own lines start where its spaces do. */
+/* Lines under a tab sit inside it, past its heading, where the centre of its first icon is: a level's guide line hangs from the centre of the first icon of the level above it. A machine's own lines start where its spaces do. The line under a tab is drawn by the lines themselves, so that it can end in a tree line. */
 .tab > .rows {
-	margin: 4px 0 0 18px;
-	padding-left: 6px;
-	border-left: 1px solid var(--vscode-panel-border);
+	margin: 4px 0 0 24px;
+}
+
+/* A line under a tab begins with its tree lines. */
+.tab .row {
+	padding-left: 0;
 }
 
 .machine > .rows {
 	margin: 2px 0 0 2px;
 }
 
+/* The tree lines in front of a line under a tab: one cell per level, from the tab down. A level’s line is at the centre of the first icon of the line above it, the tab’s icon for the first. The line’s own cell runs from there to that icon’s right edge, 8 px for the tab’s icon and 4 for a dot; then the gap, then its dot: so a line’s dot sits 6 px right of where the icon above it ends, as the tab’s dot sits after its icon, and in line with it. A stem is a level’s line passing by; a branch or an end is the line coming down and turning into this line, at the height of its dot, the end being the last on its level. */
+.tree {
+	display: flex;
+	flex: none;
+	align-self: stretch;
+}
+
+.guide {
+	flex: none;
+	width: 14px;
+	border-left: 1px solid transparent;
+}
+
+/* The tab’s level is 4 px wider: its icon is 16 px, a line’s dot 8. */
+.tree .guide:first-child {
+	width: 18px;
+}
+
+.guide:last-child {
+	width: 4px;
+}
+
+.tree .guide:first-child:last-child {
+	width: 8px;
+}
+
+.guide.stem,
+.guide.branch,
+.guide.end {
+	border-left-color: var(--vscode-panel-border);
+}
+
+.guide.branch,
+.guide.end {
+	align-self: flex-start;
+	height: 11px;
+	border-bottom: 1px solid var(--vscode-panel-border);
+	border-bottom-left-radius: 3px;
+}
+
+/* No padding above or below a line: its tree lines run from one line into the next. */
 .row {
 	display: flex;
 	align-items: center;
 	gap: 6px;
 	width: 100%;
-	padding: 3px 6px;
+	min-height: 22px;
+	padding: 0 6px;
 	border: none;
 	border-radius: 3px;
 	background: transparent;
