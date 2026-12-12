@@ -1,3 +1,4 @@
+import { terminalsOf } from '../hc/document';
 import { layoutTab, type Rect, type TabLayout } from '../hc/layout';
 import { reportOf, spaceName, tabName, terminalName } from '../hc/names';
 import { folderName, isInside, type PathCase } from '../hc/paths';
@@ -35,6 +36,8 @@ interface TabEntry {
 	layout: TabLayout;
 	/** Its panes, each with its terminal's address as seen from here. */
 	panes: { id: string | null; rect: Rect; kind: string; address: string | null }[];
+	/** Every terminal of its panes, on screen or not, in the order of the arrangement: the tab's terminals, as herdr-app counts them. */
+	addresses: string[];
 }
 
 /**
@@ -96,17 +99,18 @@ export function buildMachines(input: ModelInput): MachineView[] {
 					tab,
 					layout,
 					panes: layout.panes.map((pane) => ({ id: pane.id, rect: pane.rect, kind: pane.content.kind, address: qualify(pane.content.terminal, machine) })),
+					addresses: terminalsOf(tab.root).flatMap((id) => qualify(id, machine) ?? []),
 				});
 			});
 		});
 	}
 
-	// A pane's terminal owns its tab; a terminal an agent started there belongs to the same tab, without a pane.
+	// A pane's terminal owns its tab, on screen or not; a terminal an agent started there belongs to the same tab, without a pane.
 	const owner = new Map<string, TabEntry>();
 	for (const entry of entries) {
-		for (const pane of entry.panes) {
-			if (pane.address && !owner.has(pane.address)) {
-				owner.set(pane.address, entry);
+		for (const address of entry.addresses) {
+			if (!owner.has(address)) {
+				owner.set(address, entry);
 			}
 		}
 	}
@@ -139,14 +143,14 @@ export function buildMachines(input: ModelInput): MachineView[] {
 			if (entry.machine !== machine) {
 				continue;
 			}
-			const paneTerminals = entry.panes.flatMap((pane) => (pane.address ? [all.get(pane.address)] : []));
+			const paneTerminals = entry.addresses.map((address) => all.get(address));
 			const tabHelpers = helpers.get(entry) ?? [];
 			const terminals = [...paneTerminals.filter((t): t is Terminal => t !== undefined), ...tabHelpers];
 			if (terminals.length === 0) {
 				continue;
 			}
 			const spaceFolder = typeof entry.space.folder === 'string' ? entry.space.folder : '';
-			const shown = !scoped || (machine === null && spaceFolder !== '' && isInside(paths, spaceFolder, input.caseMode)) || paneTerminals.some((t) => t !== undefined && listed(t)) || tabHelpers.some(listed);
+			const shown = !scoped || (machine === null && spaceFolder !== '' && isInside(paths, spaceFolder, input.caseMode)) || terminals.some(listed);
 			if (!shown) {
 				continue;
 			}
@@ -155,8 +159,8 @@ export function buildMachines(input: ModelInput): MachineView[] {
 				return address ? [address] : [];
 			});
 			// Every terminal a tab lists is placed, the stacked and hidden ones too: none is a line of its machine as well.
-			for (const address of [...terminals.map((t) => t.address), ...aside]) {
-				placed.add(address);
+			for (const t of terminals) {
+				placed.add(t.address);
 			}
 			const panes: PaneView[] = entry.panes.map((pane) =>
 				pane.address === null

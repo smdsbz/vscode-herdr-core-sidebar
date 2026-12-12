@@ -57,6 +57,13 @@ function machines(folders: string[], docs: Map<string, unknown> = DOCS, override
 /** [space id, space title, its tabs as [tab id, tab title]] */
 const outline = (machine: MachineView) => machine.spaces.map((space) => [space.spaceId, space.title, space.tabs.map((tab) => [tab.tabId, tab.title])]);
 const spaces = (shown: MachineView[], name: string | null): SpaceView[] => (shown.find((machine) => machine.machine === name) ?? { spaces: [] }).spaces;
+const pane = (terminal: string, more: object = {}) => ({ id: `p-${terminal}`, type: 'block', content: { terminal }, ...more });
+/** The local document with the first tab\u2019s panes arranged as `root`: all else is as it is. */
+const local = (root: unknown) => {
+	const [first, ...otherTabs] = LOCAL_DOC.spaces[0].tabs;
+	const [firstSpace, ...otherSpaces] = LOCAL_DOC.spaces;
+	return machines([PROJECT], new Map<string, unknown>([['', { spaces: [{ ...firstSpace, tabs: [{ ...first, root }, ...otherTabs] }, ...otherSpaces] }]]))[0];
+};
 
 test('the list is machines, their spaces, and the tabs of each', () => {
 	const shown = machines([PROJECT]);
@@ -126,18 +133,12 @@ test('of a stack, the terminal on screen is the first line and the one under it 
 		[
 			['t3', 'p-t3', 'src / bash'],
 			['t2', null, 'app / review'],
+			['t10', null, 'app / bash'],
 		],
 	);
 });
 
 test('a stacked or hidden pane\u2019s terminal is a line of its tab, not of its machine too', () => {
-	const pane = (terminal: string, more: object = {}) => ({ id: `p-${terminal}`, type: 'block', content: { terminal }, ...more });
-	/** The local document with the first tab\u2019s panes arranged as `root`: all else is as it is. */
-	const local = (root: unknown) => {
-		const [first, ...otherTabs] = LOCAL_DOC.spaces[0].tabs;
-		const [firstSpace, ...otherSpaces] = LOCAL_DOC.spaces;
-		return machines([PROJECT], new Map<string, unknown>([['', { spaces: [{ ...firstSpace, tabs: [{ ...first, root }, ...otherTabs] }, ...otherSpaces] }]]))[0];
-	};
 	const cases: [string, unknown][] = [
 		['stacked', { type: 'stack', active: 'p-t2', children: [pane('t2'), pane('t3')] }],
 		['hidden', { type: 'row', children: [pane('t2'), pane('t3', { hidden: true })] }],
@@ -169,6 +170,104 @@ test('a stacked or hidden pane\u2019s terminal is a line of its tab, not of its 
 		'stacked on another machine: under its tab',
 	);
 	assert.deepEqual(remote.rows.map((row) => row.address), ['build-box/t9'], 'stacked on another machine: the machine\u2019s line is the one in no tab');
+});
+
+test('a helper of a stacked or hidden pane\u2019s agent is a line of that tab', () => {
+	for (const [how, root] of [
+		['stacked', { type: 'stack', active: 'p-t3', children: [pane('t2'), pane('t3')] }],
+		['hidden', { type: 'row', children: [pane('t2', { hidden: true }), pane('t3')] }],
+	] as const) {
+		const shown = local(root);
+		assert.deepEqual(
+			shown.spaces[0].tabs[0].rows.map((row) => [row.address, row.paneId]),
+			[
+				['t3', 'p-t3'],
+				['t2', null],
+				['t10', null],
+			],
+			`${how}: the helper follows the agent it was started from, under its tab`,
+		);
+		assert.deepEqual(shown.rows.map((row) => row.address), ['t11', 't13'], `${how}: the machine\u2019s lines are what they are without that pane`);
+	}
+	// The same on another machine: t4 on screen, the column with t5 and t6 under it in the stack, a helper of t6.
+	const { children } = SPLIT_DOC.spaces[0].tabs[0].root;
+	const remoteDoc = { spaces: [{ ...SPLIT_DOC.spaces[0], tabs: [{ ...SPLIT_DOC.spaces[0].tabs[0], root: { type: 'stack', active: children[0].id, children } }] }] };
+	const remote = machines([], new Map<string, unknown>([['build-box', remoteDoc]]), {}, [terminal('build-box/t8', { parent: 'build-box/t6', cwd: '/srv/api-server' })])[1];
+	assert.deepEqual(
+		remote.spaces[0].tabs[0].rows.map((row) => row.address),
+		['build-box/t4', 'build-box/t5', 'build-box/t6', 'build-box/t8'],
+		'stacked on another machine: the helper is under its tab',
+	);
+	assert.deepEqual(remote.rows.map((row) => row.address), ['build-box/t9'], 'stacked on another machine: the machine\u2019s line is the one in no tab');
+});
+
+test('a stacked or hidden pane\u2019s agent counts into its tab\u2019s dot, and its terminal into the names', () => {
+	for (const [how, root] of [
+		['stacked', { type: 'stack', active: 'p-t3', children: [pane('t2'), pane('t3')] }],
+		['hidden', { type: 'row', children: [pane('t2', { hidden: true }), pane('t3')] }],
+	] as const) {
+		assert.equal(local(root).spaces[0].tabs[0].dot, 'working', `${how}: the tab\u2019s dot is what the agent under it reports`);
+	}
+	// One pane on screen, a blocked one hidden.
+	const blocked = terminal('t17', { ...IN_PROJECT, labels: { 'herdr.space': 'spC', 'herdr.tab': 'tbE' }, status: { state: 'blocked', app: 'codex', msg: 'Allow this command?' } });
+	const doc = (root: unknown) => new Map<string, unknown>([['', { spaces: [{ ...LOCAL_DOC.spaces[2], tabs: [{ id: 'tbE', name: '', root }] }] }]]);
+	assert.equal(machines([PROJECT], doc({ type: 'row', children: [pane('t15'), pane('t17', { hidden: true })] }), {}, [blocked])[0].spaces[0].tabs[0].dot, 'blocked', 'the most urgent of the tab, the hidden pane included');
+	// Only the hidden pane's terminal says where it is: it names the tab and the space.
+	const quiet = terminal('t18', IN_PROJECT);
+	const telling = terminal('t19', { ...IN_PROJECT, labels: { 'herdr.space': 'spC', 'herdr.tab': 'tbE', where: 'notes / auth' } });
+	const named = machines([PROJECT], doc({ type: 'row', children: [pane('t18'), pane('t19', { hidden: true })] }), {}, [quiet, telling])[0];
+	assert.deepEqual([named.spaces[0].title, named.spaces[0].tabs[0].title], ['notes', 'auth'], 'a hidden pane that says where it is names its tab and its space');
+	// A space nobody named is called after its first terminal in the arrangement, which here is under the stack.
+	const under = terminal('t20', { cwd: `${PROJECT}\\alpha` });
+	const onScreen = terminal('t21', { cwd: `${PROJECT}\\beta` });
+	const plain = new Map<string, unknown>([['', { spaces: [{ id: 'spN', name: '', folder: '', tabs: [{ id: 'tbN', name: '', root: { type: 'stack', active: 'p-t21', children: [pane('t20'), pane('t21')] } }] }] }]]);
+	assert.equal(machines([], plain, {}, [under, onScreen])[0].spaces[0].title, 'alpha', 'the first terminal of a space is the first in its arrangement, on screen or not');
+});
+
+test('with a project open, a tab is shown when a stacked or hidden pane\u2019s terminal is in it', () => {
+	for (const [how, root] of [
+		['stacked', { type: 'stack', active: 'p-t8', children: [pane('t8'), pane('t2')] }],
+		['hidden', { type: 'row', children: [pane('t8'), pane('t2', { hidden: true })] }],
+	] as const) {
+		// A space outside the project, whose terminal on screen is outside it too: t2 inside is what has it shown.
+		const doc = new Map<string, unknown>([['', { spaces: [{ ...LOCAL_DOC.spaces[1], tabs: [{ id: 'tbX', name: '', root }] }] }]]);
+		const shown = machines([PROJECT], doc)[0];
+		assert.deepEqual(outline(shown), [['spB', 'docs', [['tbX', 'build']]]], `${how}: listed for the terminal it holds inside the project`);
+		assert.deepEqual(
+			shown.spaces[0].tabs[0].rows.map((row) => [row.address, row.paneId]),
+			[
+				['t8', 'p-t8'],
+				['t2', null],
+				['t10', null],
+			],
+			`${how}: with its helper`,
+		);
+		assert.deepEqual(shown.rows.map((row) => row.address), ['t3', 't14', 't15', 't11', 't13'], `${how}: none of the tab\u2019s terminals is a line of its machine`);
+	}
+});
+
+test('a tab with no pane on screen is listed, its terminals as lines', () => {
+	const hiddenRoot = local({ type: 'block', hidden: true, content: { terminal: 't2' } });
+	assert.deepEqual([hiddenRoot.spaces[0].tabs[0].title, hiddenRoot.spaces[0].tabs[0].panes], ['1', []], 'the arrangement itself is hidden: lines only, no thumbnail');
+	assert.deepEqual(
+		hiddenRoot.spaces[0].tabs[0].rows.map((row) => [row.address, row.paneId]),
+		[
+			['t2', null],
+			['t10', null],
+		],
+	);
+	assert.deepEqual(hiddenRoot.rows.map((row) => row.address), ['t3', 't11', 't13']);
+	const hiddenStack = local({ type: 'stack', active: 'p-t2', children: [pane('t2', { hidden: true }), pane('t3', { hidden: true })] });
+	assert.deepEqual(
+		hiddenStack.spaces[0].tabs[0].rows.map((row) => [row.address, row.paneId]),
+		[
+			['t2', null],
+			['t3', null],
+			['t10', null],
+		],
+		'every pane of the stack is hidden: all of them are lines',
+	);
+	assert.deepEqual(hiddenStack.rows.map((row) => row.address), ['t11', 't13']);
 });
 
 test('a terminal nobody named is called by its program, after what its agent reports', () => {
