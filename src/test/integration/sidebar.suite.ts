@@ -411,8 +411,6 @@ suite('herdr-core sidebar', () => {
 			watcher = new HcWatcher(() => {});
 			manager = new TerminalManager(watcher, () => terminalDisplay({ fg: null, bg: null, cursor: null }), () => {});
 			editor = new LayoutEditor(watcher, () => terminalDisplay({ fg: null, bg: null, cursor: null }), () => {});
-			// Wired as the extension wires them.
-			editor.onWillEnd((addresses) => manager.ending(addresses));
 			notifier = new TerminalNotifier(watcher, manager);
 			watcher.start();
 			return until(() => watcher.state.kind === 'ready', 'the core');
@@ -451,13 +449,18 @@ suite('herdr-core sidebar', () => {
 			toasts.shown.length = 0;
 		});
 
-		test('is said nothing when the sidebar deletes it: the person did that', async () => {
+		test('is said to be closed when the sidebar deletes it, as when anything else does', async () => {
 			toasts.shown.length = 0;
 			const { address, tab } = await attached();
+			assert.equal(manager.lookedAt(address), true);
 			await editor.deleteTerminal(address);
+			await until(() => toasts.shown.length === 1, 'the notification');
+			assert.deepEqual(toasts.shown[0], { kind: 'info', message: `${SHELL} (${address}) was closed.`, buttons: [] });
 			await until(() => !vscode.window.terminals.includes(tab), 'its tab to be closed');
+			assert.equal(tab.exitStatus?.code, undefined);
 			await sleep(800);
-			assert.deepEqual(toasts.shown, []);
+			assert.equal(toasts.shown.length, 1, 'nothing else is said');
+			toasts.shown.length = 0;
 		});
 	});
 

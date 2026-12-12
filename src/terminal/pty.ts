@@ -40,8 +40,6 @@ export class HcTerminalPty implements vscode.Pseudoterminal, Reattacheable {
 	private attachedBefore = false;
 	private opened = false;
 	private closed = false;
-	/** This extension said it is ending the terminal itself, so that it is killed tells nobody. */
-	private endExpected = false;
 	private cols = 80;
 	private rows = 24;
 	/** Another viewer changed the grid since this one last painted it. */
@@ -146,11 +144,6 @@ export class HcTerminalPty implements vscode.Pseudoterminal, Reattacheable {
 		} else {
 			this.unsaid = true;
 		}
-	}
-
-	/** Said before this extension ends the terminal itself, as the sidebar's Delete does. */
-	expectEnd(): void {
-		this.endExpected = true;
 	}
 
 	private setSize(cols: number, rows: number): boolean {
@@ -276,7 +269,7 @@ export class HcTerminalPty implements vscode.Pseudoterminal, Reattacheable {
 		if (why !== 'exited') {
 			this.notice(`${this.address} ended (${why})`);
 		}
-		if (why === 'killed' && !this.endExpected) {
+		if (why === 'killed') {
 			this.killEmitter.fire();
 		}
 		// Without a code the tab just closes: VS Code turns any other code into an error of its own.

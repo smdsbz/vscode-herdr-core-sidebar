@@ -29,7 +29,7 @@ export class TerminalManager implements vscode.Disposable {
 	readonly onDidAttach = this.attachEmitter.event;
 	/** The VS Code terminal of a core terminal closed. */
 	readonly onDidDetach = this.detachEmitter.event;
-	/** A core terminal was killed while attached in VS Code, and not by this extension. */
+	/** A core terminal was killed while attached in VS Code. */
 	readonly onDidKill = this.killEmitter.event;
 
 	constructor(
@@ -102,13 +102,6 @@ export class TerminalManager implements vscode.Disposable {
 	updateDisplay(): void {
 		for (const session of this.sessions.values()) {
 			session.pty.updateDisplay();
-		}
-	}
-
-	/** This extension is ending these core terminals itself: that one of them is killed tells nobody. */
-	ending(addresses: Iterable<string>): void {
-		for (const address of addresses) {
-			this.sessions.get(address)?.pty.expectEnd();
 		}
 	}
 

@@ -1,4 +1,3 @@
-import * as vscode from 'vscode';
 import { Buffer } from 'node:buffer';
 import { homedir } from 'node:os';
 import { HcRpcError, type Display } from './connection';
@@ -31,10 +30,6 @@ const MAX_ATTEMPTS = 4;
  * in the machine's document; a terminal it could not place is ended again.
  */
 export class LayoutEditor {
-	private readonly endEmitter = new vscode.EventEmitter<readonly string[]>();
-	/** Before this extension ends these terminals itself. */
-	readonly onWillEnd = this.endEmitter.event;
-
 	constructor(
 		private readonly watcher: HcWatcher,
 		private readonly display: () => Display,
@@ -303,7 +298,6 @@ export class LayoutEditor {
 	}
 
 	private async kill(addresses: readonly string[]): Promise<void> {
-		this.endEmitter.fire(addresses);
 		const missed: string[] = [];
 		await Promise.all(
 			addresses.map(async (address) => {
