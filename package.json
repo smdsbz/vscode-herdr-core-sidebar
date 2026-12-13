@@ -132,8 +132,30 @@
 					"scope": "window",
 					"default": 1000,
 					"minimum": 0,
-					"description": "Lines of scrollback to show when entering a terminal."
-				}
+				"description": "Lines of scrollback to show when entering a terminal."
+			},
+			"herdr-core-sidebar.agentExecutables": {
+				"type": "array",
+				"items": {
+					"type": "string"
+				},
+				"scope": "machine",
+				"default": [
+					"qoder",
+					"qwen",
+					"claude",
+					"codex",
+					"opencode",
+					"pi",
+					"gemini",
+					"copilot",
+					"grok",
+					"cursor",
+					"amp",
+					"goose"
+				],
+				"markdownDescription": "The agent CLIs, each by the command that starts it; one that is not on PATH by the path of its executable. A terminal that runs one of them is an agent's terminal, and its line starts with that agent's mark."
+			}
 			}
 		}
 	}

@@ -1,3 +1,4 @@
+import type { Base } from '../hc/agents';
 import type { Dot, MachineState } from '../hc/types';
 
 /** The colors of a terminal in the workbench, as its webview measures them. */
@@ -12,6 +13,8 @@ export interface ItemView {
 	sub: string;
 	dot: Dot;
 	tooltip: string;
+/** What its mark is drawn on: its agent's logo, the generic agent's, or the terminal's glyph. */
+base: Base;
 	/** Already open as a VS Code terminal. */
 	open: boolean;
 }
@@ -56,9 +59,8 @@ export interface TabView {
 	key: string;
 	spaceId: string | null;
 	tabId: string | null;
-	/** Given, else its number, as herdr-app calls it. */
-	title: string;
-	dot: Dot;
+/** Given, else its number, as herdr-app calls it. */
+title: string;
 	/** Its panes at their places, while it is drawn as its layout. */
 	panes: PaneView[];
 	/** The tab's one terminal on screen when it is lines, then its terminals without a pane on screen: stacked, hidden, or helpers of its agents, each helper a level under the terminal that started it. */
@@ -96,6 +98,8 @@ export interface ViewState {
 	connection: { state: 'connecting' | 'ready' | 'error'; detail: string; missing?: boolean; installing?: boolean };
 	/** The open project, by the full path of each of its folders, as the line at the top names it. Empty when no folder is open. */
 	scope: string;
+/** Whether VS Code reduces motion, so that the disc of a working turn stands still: `on` always, `auto` as the system says, `off` never. */
+reduceMotion: 'on' | 'auto' | 'off';
 	/** Nothing while hc is not connected: there are no machines to show yet. */
 	machines: MachineView[];
 }

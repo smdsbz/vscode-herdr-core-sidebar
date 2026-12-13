@@ -17,7 +17,7 @@ The numbered markers in the picture:
 - **Change the layout from the sidebar.** Start a space on any machine, add a tab, split a terminal to the right or down, rename, and close. It is the layout herdr-app keeps in hc, so both stay in step.
 - **Every terminal, the project's in front.** The list holds every terminal hc knows about, on this computer and on the machines added over ssh. With a project open, the spaces related to it are expanded and the rest is folded, so its terminals are the ones in front; with nothing open, everything is expanded.
 - **Always current.** The list follows hc's event stream, so terminals appear, change status and disappear as it happens. If the core restarts, the list and your open terminals reconnect on their own: a core that cannot be reached is tried again every five seconds, five times. After that, Refresh connects again.
-- **Agent status at a glance.** The colored dot next to each terminal and tab shows what its agent reported to hc (working, blocked or error), and whether you have looked at it since it last stopped working.
+- **Agent status at a glance.** Every terminal starts with a mark: the logo of its agent, or a terminal glyph, with what it reported to hc drawn over it (working, blocked or error), and whether you have looked at it since it last stopped working. A tab shows no mark; its lines speak for it.
 - **Told when an agent needs you.** A terminal that is open in VS Code reports that it is blocked, has failed or is done: a notification says so, with a button that takes you to it.
 - **Other machines, from the sidebar.** Add a machine you reach with ssh, and have hc installed there when it has none.
 
@@ -39,14 +39,14 @@ When the extension cannot find `hc` where it runs, the view says so and offers *
 
 The first two lines say what is in front of you and who you are talking to: the full path of the project's folders (or `All terminals`) and the hc version and core name.
 
-Below that the list has three levels, as herdr-app arranges them. Each row that is not a terminal starts with an icon that says which level it is, and what a row can do sits at its right. A guide line, in the colors of VS Code's own tree, joins each level to the one above it, from a space down.
+Below that the list has three levels, as herdr-app arranges them. Each row that is not a terminal starts with an icon that says which level it is, and every terminal starts with its mark. What a row can do sits at its right. A guide line, in the colors of VS Code's own tree, joins each level to the one above it, from a space down.
 
 - **Machine row.** Marked with a monitor: `This computer`, or a machine added over ssh (see [Other machines](#other-machines)). The row folds: click it to hide or show what the machine holds. Its new-folder button starts a new space there. A machine that hc cannot reach at the moment offers none; instead its row says why, `needs login` or `unreachable`, with a button to log in to it.
 - **Space row.** Marked with an open folder. A place to work on that machine, usually one project. The row folds: click it to hide or show its tabs. Its name is the one someone gave it, else the folder its first terminal is in. Its new-window button adds a tab to it, the pencil renames it, and the trash deletes it.
-- **Tab row.** Marked with a layout. A piece of work in the space, with a name or a number. A tab does not fold. Its dot shows the most urgent status among the tab's agents. The pencil renames it, and the trash closes it.
-- **Thumbnail.** Only a tab with more than one terminal on screen has one. Each box is one terminal in that tab, with its status dot, its name (when nobody named it: its agent and what it reports, or its program) and a second line with the folder it is in. A box with a highlighted border is already open in VS Code. Right-click a box to split it or to close that terminal. A name too wide for its box is cut short with `…`, and so is one too wide for a line; hover to see the details.
+- **Tab row.** Marked with a layout. A piece of work in the space, with a name or a number. A tab does not fold. A tab shows no mark: what its terminals are doing is told by their own lines. The pencil renames it, and the trash closes it.
+- **Thumbnail.** Only a tab with more than one terminal on screen has one. Each box is one terminal in that tab, with its mark, its name (when nobody named it: its agent and what it reports, or its program) and a second line with the folder it is in. A box with a highlighted border is already open in VS Code. Right-click a box to split it or to close that terminal. A name too wide for its box is cut short with `…`, and so is one too wide for a line; hover to see the details.
 - **Rows under a tab.** A tab with a single terminal on screen has no thumbnail: that terminal is a line under the tab's row, `tools / db-migrate` below, and the terminals that belong to the tab but have no place on screen are lines under it, such as helpers started by one of its agents, or panes that are stacked or hidden. Right-click a line to close that terminal; the first line of such a tab can be split too.
-- **Helpers as a tree.** The helpers an agent starts hang from the terminal that started it, each one level further in and joined to it by tree lines, helpers of helpers included. Under a thumbnail they hang from the thumbnail itself, in the order of the boxes. Every helper is always listed, and reads `folder / name` like any terminal. A helper that is `done` colors its own line, not the dot of its tab.
+- **Helpers as a tree.** The helpers an agent starts hang from the terminal that started it, each one level further in and joined to it by tree lines, helpers of helpers included. Under a thumbnail they hang from the thumbnail itself, in the order of the boxes. Every helper is always listed, and reads `folder / name` like any terminal.
 - **Loose terminals.** Lines under a machine: terminals that are in no space, for example anything started with `hc run`. They read `folder / name`.
 - **Folding.** While the pointer is over a machine row or a space row, its icon gives way to an arrow that says whether the row is expanded; click the row to fold or unfold it. With a project open, the spaces related to it are expanded and the others are folded, and so is a machine with nothing of the project in it. A folded row says nothing of what it holds. What you fold or unfold by hand stays so while the view is open, and is forgotten once the view is opened again.
 
@@ -54,17 +54,22 @@ Below that the list has three levels, as herdr-app arranges them. Each row that 
 
 Here no folder is open, so everything is expanded, grouped by machine: two spaces on this computer, and one on a machine called `build-box`. `my-service / fix-login` is a helper of the first tab, so it sits under that tab's thumbnail. `my-service / scratch` is in no space, so it sits under its machine, where a space would. `tools / db-migrate` is the one terminal on screen of its tab, so the tab has no thumbnail: the terminal is a line under the tab's row.
 
-### Status dots
+### Marks
 
-| Dot | Meaning |
+Every terminal starts with one mark: a base — the logo of its agent, or a terminal glyph — with what its program reported to hc drawn over it. What is drawn never sits on the base: it is cut in with a hair of space around it. A base with nothing over it is a terminal that reports nothing (a plain shell). A tab shows no mark, as its lines speak for it, and a space and a machine never had one.
+
+| Over the base | Meaning |
 | --- | --- |
-| Hollow | Running, and the program reports no status (a plain shell) |
-| Yellow | `working` |
-| Red | `blocked` or `error`: someone is needed |
-| Green | `done`: the agent stopped working, and nobody has looked since |
-| Foreground color | `idle`: at rest, or a turn somebody looked at |
+| Nothing | Running, and the program reports no status (a plain shell) |
+| A yellow disc with a turning arrow | `working` |
+| A red triangle with an exclamation mark | `blocked`: someone is needed |
+| A red disc with a cross | `error`: someone is needed |
+| A green disc with a tick | `done`: the agent stopped working, and nobody has looked since |
+| Two Z's | `idle`: at rest, or a turn somebody looked at |
 
-The status is whatever the program reported to hc. It is never guessed from the screen. A space shows no dot: its tabs may each be on a different task, so none of them speaks for the space. Looking at a terminal turns its green dot back to idle, here and in every Herdr client.
+<img src="images/marks.png" alt="The six marks of a terminal's line, on four bases: the logos of Qoder and Claude, the generic agent's glyph and the terminal's, each in all six states" width="330">
+
+The shapes tell the states apart without the colors, as the marks of one grey do. The status is whatever the program reported to hc. It is never guessed from the screen. Looking at a terminal turns its green tick back to idle, here and in every Herdr client.
 
 ## Changing the layout
 
@@ -120,7 +125,7 @@ With a project open, the row of another machine is folded: click it to see its s
     In the picture: **1** the list calls the terminal `claude · Running tests`: the agent, then what it reports. Its box is narrow, so there the name is cut short with `…`. **2** its tab adds the address, `claude · Running tests (t2)`. **3** the quick pick lists every open terminal under the name of its tab. The list calls a terminal by the name given in hc, as `review`; else by its agent and what it reports; else by the program it runs, as `bash`, with its folder on the line under it. A name typed into a tab by hand lasts until the list's name changes.
 
 - **The program keeps running.** Closing the VS Code tab only detaches you. What runs in the terminal stays alive in hc.
-- **A green dot goes away once you look.** `done` means the agent stopped working and nobody has looked since. Bringing its terminal to the front in VS Code, or looking at the agent in another Herdr client, turns the dot back to idle everywhere: hc keeps the last turn somebody looked at on the terminal, as its `herdr.seen` label.
+- **A green tick goes away once you look.** `done` means the agent stopped working and nobody has looked since. Bringing its terminal to the front in VS Code, or looking at the agent in another Herdr client, turns the mark back to idle everywhere: hc keeps the last turn somebody looked at on the terminal, as its `herdr.seen` label.
 - **The last viewer to act sets the size.** This is hc's rule for every viewer: when you type in or resize the VS Code terminal, the terminal takes that size everywhere.
 - **Right-click follows VS Code's own setting.** These are ordinary VS Code terminals, so right-click does what `terminal.integrated.rightClickBehavior` says, as in any other terminal: with `default` it opens VS Code's menu, which has **Paste**; with `nothing` no menu opens, unless you hold **Shift** while right-clicking. A program that asked for the terminal to send it mouse events, as vim with `mouse=a`, gets every plain right-click, whatever the setting.
 - **Lost terminals.** If hc brings a terminal back after a loss (`hc keep`), the tab reconnects once its replacement shell is ready.
@@ -153,6 +158,7 @@ In a remote window the extension runs on the remote machine, so it lists that ma
 | --- | --- | --- |
 | `herdr-core-sidebar.executable` | empty | Path to `hc`. When empty, `hc` or `herdr-core` is looked up on `PATH`, then in hc's default install folder. |
 | `herdr-core-sidebar.historyLines` | `1000` | Lines of scrollback to show when you enter a terminal. |
+| `herdr-core-sidebar.agentExecutables` | `qoder`, `qwen`, `claude`, `codex`, `opencode`, `pi`, `gemini`, `copilot`, `grok`, `cursor`, `amp`, `goose` | The agent CLIs, each by the command that starts it; one that is not on PATH by the path of its executable. A terminal that runs one of them is an agent's terminal, and its line starts with that agent's mark. An agent of the list that this sidebar has no logo for shows the generic agent's glyph. |
 
 ## Commands
 
@@ -180,4 +186,4 @@ Releases go to the VS Code Marketplace through [a workflow](.github/workflows/pu
 
 [MIT](LICENSE). This is an independent client of herdr-core, not part of the herdr-core project.
 
-The icons are glyphs of [Codicon](https://github.com/microsoft/vscode-codicons), © Microsoft Corporation, licensed under CC-BY-4.0. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+The icons are glyphs of [Codicon](https://github.com/microsoft/vscode-codicons), © Microsoft Corporation, licensed under CC-BY-4.0, and the marks stand on the logos of Qoder, Cursor, Amp, Goose, Qwen Code, OpenCode and Pi. See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

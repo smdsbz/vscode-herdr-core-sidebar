@@ -92,33 +92,59 @@ body {
 	outline-offset: 1px;
 }
 
-.dot {
+/* The mark at the start of a terminal's line, and of the label of its box: what the terminal is, with what its program reported drawn over it. The base takes the foreground; the badge takes the color of its status; the Z's of `idle` are text-colored. For `none` the base alone. */
+.status {
 	flex: none;
-	width: 8px;
-	height: 8px;
-	border-radius: 50%;
+	display: block;
+	width: 16px;
+	height: 16px;
+	color: var(--vscode-foreground);
 }
 
-.dot.none {
-	background: transparent;
-	box-shadow: inset 0 0 0 1px var(--vscode-descriptionForeground);
+.status path {
+	fill: currentColor;
 }
 
-.dot.working {
-	background: var(--vscode-terminal-ansiYellow, #cdcd00);
+.status .badge {
+	fill: var(--badge, currentColor);
 }
 
-.dot.blocked,
-.dot.error {
-	background: var(--vscode-terminal-ansiRed, #f14c4c);
+.status.working {
+	--badge: var(--vscode-terminal-ansiYellow, #e5e510);
 }
 
-.dot.done {
-	background: var(--vscode-terminal-ansiGreen, #23d18b);
+.status.blocked,
+.status.error {
+	--badge: var(--vscode-terminal-ansiRed, #cd3131);
 }
 
-.dot.idle {
-	background: var(--vscode-foreground);
+.status.done {
+	--badge: var(--vscode-terminal-ansiGreen, #0dbc79);
+}
+
+/* The disc of a working turn turns about its centre, which the script sets. It stands still where motion is reduced: as the system says, or always when VS Code is set to reduce motion, and never when set not to. */
+.status.working .badge {
+	animation: status-turn 1.6s linear infinite;
+}
+
+@keyframes status-turn {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.status.working .badge {
+		animation: none;
+	}
+}
+
+body.reduce-motion .status.working .badge {
+	animation: none;
+}
+
+body.force-motion .status.working .badge {
+	animation: status-turn 1.6s linear infinite;
 }
 
 /* Three levels, each stepped 8 px in: the machine, its spaces, their tabs. */
@@ -258,7 +284,7 @@ body {
 	transform: rotate(-90deg);
 }
 
-/* What level a row is: this machine or another, a space, or a tab. A terminal is known by its dot. */
+/* What level a row is: this machine or another, a space, or a tab. A terminal's line starts with its mark instead. */
 .level {
 	flex: none;
 	width: 16px;
@@ -429,7 +455,7 @@ button.pane:focus-visible {
 	margin: 2px 0 0 2px;
 }
 
-/* The tree lines in front of a line under a tab: one cell per level, from the tab down. A level’s line is at the centre of the first icon of the line above it, the tab’s icon for the first. The line’s own cell runs from there to that icon’s right edge, 8 px for the tab’s icon and 4 for a dot; then the gap, then its dot: so a line’s dot sits 6 px right of where the icon above it ends, as the tab’s dot sits after its icon, and in line with it. A stem is a level’s line passing by; a branch or an end is the line coming down and turning into this line, at the height of its dot, the end being the last on its level. */
+/* The tree lines in front of a line under a tab: one cell per level, from the tab down. A level's line is at the centre of the first icon of the line above it, the tab's icon for the first. The line's own cell runs from there to that icon's right edge, 8 px for an icon of 16; then the gap, then its mark: so a line's mark sits 6 px right of where the icon above it ends, as the tab's title sits after its icon. A level's line passes by 22 px further in, where the centre of the next line's mark is. A stem is a level's line passing by; a branch or an end is the line coming down and turning into this line, at the height of its mark, the end being the last on its level. */
 .tree {
 	display: flex;
 	flex: none;
@@ -438,20 +464,11 @@ button.pane:focus-visible {
 
 .guide {
 	flex: none;
-	width: 14px;
+	width: 22px;
 	border-left: 1px solid transparent;
 }
 
-/* The tab’s level is 4 px wider: its icon is 16 px, a line’s dot 8. */
-.tree .guide:first-child {
-	width: 18px;
-}
-
 .guide:last-child {
-	width: 4px;
-}
-
-.tree .guide:first-child:last-child {
 	width: 8px;
 }
 

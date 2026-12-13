@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { DEFAULT_AGENTS } from '../hc/agents';
 import { REMOTE_TERMINALS, SPLIT_DOC, terminal } from '../hc/testdata';
 import type { MachineInfo, Terminal } from '../hc/types';
 import { buildMachines, projectLine } from './model';
@@ -42,7 +43,7 @@ const terminals = () => [
 	...REMOTE_TERMINALS,
 ];
 
-function machines(folders: string[], docs: Map<string, unknown> = DOCS, overrides: Partial<{ connected: boolean; machines: MachineInfo[] }> = {}, extra: Terminal[] = []): MachineView[] {
+function machines(folders: string[], docs: Map<string, unknown> = DOCS, overrides: Partial<{ connected: boolean; machines: MachineInfo[]; agents: readonly string[] }> = {}, extra: Terminal[] = []): MachineView[] {
 	return buildMachines({
 		terminals: [...terminals(), ...extra],
 		layoutDocs: docs,
@@ -50,8 +51,9 @@ function machines(folders: string[], docs: Map<string, unknown> = DOCS, override
 		connected: overrides.connected ?? true,
 		folders: folders.map((path) => ({ path, real: path })),
 		caseMode: 'insensitive',
-		open: new Set(['t3']),
-		home: 'C:\\Users\\me',
+open: new Set(['t3']),
+home: 'C:\\Users\\me',
+agents: overrides.agents ?? DEFAULT_AGENTS,
 	});
 }
 
@@ -86,7 +88,7 @@ test('the list is machines, their spaces, and the tabs of each, with a project o
 test('a tab is its thumbnail, named by the labels when nobody named it; helpers sit under it', () => {
 	const first = spaces(machines([PROJECT]), null)[0].tabs[0];
 	assert.equal(first.title, '1');
-	assert.equal(first.dot, 'working');
+assert.equal('dot' in first, false, 'a tab has no mark: its row shows none');
 	assert.deepEqual(
 		first.panes.map((pane) => [pane.address, pane.paneId, pane.label, pane.sub, pane.dot, pane.open, pane.x, pane.w]),
 		[
@@ -215,17 +217,17 @@ test('a helper of a stacked or hidden pane\u2019s agent is a line of that tab', 
 	assert.deepEqual(remote.rows.map((row) => row.address), ['build-box/t9'], 'stacked on another machine: the machine\u2019s line is the one in no tab');
 });
 
-test('a stacked or hidden pane\u2019s agent counts into its tab\u2019s dot, and its terminal into the names', () => {
+test('a stacked or hidden pane\u2019s agent is a line of its tab with its status, and its terminal counts into the names', () => {
 	for (const [how, root] of [
 		['stacked', { type: 'stack', active: 'p-t3', children: [pane('t2'), pane('t3')] }],
 		['hidden', { type: 'row', children: [pane('t2', { hidden: true }), pane('t3')] }],
 	] as const) {
-		assert.equal(local(root).spaces[0].tabs[0].dot, 'working', `${how}: the tab\u2019s dot is what the agent under it reports`);
+		assert.equal(local(root).spaces[0].tabs[0].rows.find((row) => row.address === 't2')?.dot, 'working', `${how}: the agent under it is one of the tab\u2019s lines`);
 	}
 	// One pane on screen, a blocked one hidden.
 	const blocked = terminal('t17', { ...IN_PROJECT, labels: { 'herdr.space': 'spC', 'herdr.tab': 'tbE' }, status: { state: 'blocked', app: 'codex', msg: 'Allow this command?' } });
 	const doc = (root: unknown) => new Map<string, unknown>([['', { spaces: [{ ...LOCAL_DOC.spaces[2], tabs: [{ id: 'tbE', name: '', root }] }] }]]);
-	assert.equal(machines([PROJECT], doc({ type: 'row', children: [pane('t15'), pane('t17', { hidden: true })] }), {}, [blocked])[0].spaces[0].tabs[0].dot, 'blocked', 'the most urgent of the tab, the hidden pane included');
+	assert.equal(machines([PROJECT], doc({ type: 'row', children: [pane('t15'), pane('t17', { hidden: true })] }), {}, [blocked])[0].spaces[0].tabs[0].rows.find((row) => row.address === 't17')?.dot, 'blocked', 'the hidden pane is a line too, with what its agent reports');
 	// Only the hidden pane's terminal says where it is: it names the tab and the space.
 	const quiet = terminal('t18', IN_PROJECT);
 	const telling = terminal('t19', { ...IN_PROJECT, labels: { 'herdr.space': 'spC', 'herdr.tab': 'tbE', where: 'notes / auth' } });
@@ -347,15 +349,11 @@ test('a helper of a stacked or hidden pane\u2019s terminal is under that line; a
 	assert.deepEqual(shown.rows.map((row) => row.address), ['t11', 't13'], 'none of them is a line of the machine too');
 });
 
-test('a helper that is done does not make its tab\u2019s dot done; its own line shows it', () => {
+test('a helper that is done shows it on its own line', () => {
 	const done = (address: string, parent: string | null) =>
 		terminal(address, { ...IN_PROJECT, parent, turn: 1, labels: { 'herdr.seen': '0' }, status: { state: 'done', app: 'codex' } });
 	const besideAWorkingBox = machines([PROJECT], DOCS, {}, [done('t20', 't2')])[0].spaces[0].tabs[0];
-	assert.equal(besideAWorkingBox.dot, 'working', 'the box\u2019s own status, not the helper\u2019s done');
 	assert.equal(besideAWorkingBox.rows.find((row) => row.address === 't20')?.dot, 'done');
-	const own = [terminal('t30', { ...IN_PROJECT, status: { state: 'idle', app: 'codex' } }), done('t31', 't30')];
-	const doc = new Map<string, unknown>([['', { spaces: [{ id: 'spD', name: '', folder: PROJECT, tabs: [tab('tbD', '', 't30')] }] }]]);
-	assert.equal(machines([PROJECT], doc, {}, own)[0].spaces[0].tabs[0].dot, 'idle', 'an idle terminal with a helper that is done');
 });
 
 test('a terminal whose parent, a helper, has ended is a line of its machine, as it was', () => {
@@ -439,16 +437,27 @@ test('terminals in no space are lines of their machine, after its spaces, the la
 	);
 });
 
-test('a finished turn is done until someone looks at it: in its line and its tab', () => {
+test('a finished turn is done until someone looks at it: in its line', () => {
 	const agent = (seen: string) => terminal('t20', { ...IN_PROJECT, turn: 3, labels: { 'herdr.space': 'spS', 'herdr.tab': 'tbS', 'herdr.seen': seen }, status: { state: 'done', app: 'codex' } });
 	const doc = new Map<string, unknown>([['', { spaces: [{ id: 'spS', name: '', folder: PROJECT, tabs: [tab('tbS', '', 't20')] }] }]]);
 	const shown = (seen: string) => spaces(machines([PROJECT], doc, {}, [agent(seen)]), null)[0];
 	const unseen = shown('2');
-	assert.deepEqual([unseen.tabs[0].dot, unseen.tabs[0].rows[0].dot], ['done', 'done']);
+	assert.equal(unseen.tabs[0].rows[0].dot, 'done');
 	const seen = shown('3');
-	assert.deepEqual([seen.tabs[0].dot, seen.tabs[0].rows[0].dot], ['idle', 'idle'], 'looked at: only the dot changes');
+	assert.equal(seen.tabs[0].rows[0].dot, 'idle', 'looked at: only the dot changes');
 	assert.equal(seen.tabs[0].rows[0].row, 'app / codex', 'its name stays');
 	assert.match(seen.tabs[0].rows[0].tooltip, /\ndone\n/, 'and so does what its agent said');
+});
+
+test('every line and every box says what its terminal is drawn on: its agent\u2019s logo, the generic one, or the terminal', () => {
+	const line = (t: Terminal, agents: readonly string[] = DEFAULT_AGENTS) => machines([PROJECT], NO_DOCS, { agents }, [t])[0].rows.find((row) => row.address === t.address);
+	assert.equal(line(terminal('t40', { ...IN_PROJECT, argv: ['qoder'] }))?.base, 'qoder');
+	assert.equal(line(terminal('t41', { ...IN_PROJECT, argv: ['some-agent'] }), [...DEFAULT_AGENTS, 'some-agent'])?.base, 'fallback', 'an agent of the list with no logo here');
+	assert.equal(line(terminal('t42', { ...IN_PROJECT, argv: ['/bin/bash'] }))?.base, 'terminal');
+	assert.equal(line(terminal('t43', { ...IN_PROJECT, argv: ['qoder'] }), [])?.base, 'terminal', 'nothing listed: no agent');
+	const [box, other] = machines([PROJECT])[0].spaces[0].tabs[0].panes;
+	assert.deepEqual([box.base, box.dot], ['claude', 'working'], 'a pane that is a terminal: its agent is the app it reports as');
+	assert.equal(other.base, 'terminal');
 });
 
 test('without a project every machine is a group: this one first, then the added ones', () => {
@@ -506,8 +515,9 @@ test('every machine is listed, with a project open or without: one with nothing 
 			connected: overrides.connected ?? true,
 			folders: folders.map((path) => ({ path, real: path })),
 			caseMode: 'insensitive',
-			open: new Set<string>(),
-			home: 'C:\\Users\\me',
+open: new Set<string>(),
+home: 'C:\\Users\\me',
+agents: DEFAULT_AGENTS,
 		});
 	const shape = (shown: MachineView[]) => shown.map((machine) => [machine.machine, machine.state, machine.spaces.length, machine.rows.length]);
 	assert.deepEqual(
@@ -561,8 +571,9 @@ test('a machine waiting for a login carries what hc says of it, for its line to 
 		connected: true,
 		folders: [],
 		caseMode: 'insensitive',
-		open: new Set<string>(),
-		home: 'C:\\Users\\me',
+open: new Set<string>(),
+home: 'C:\\Users\\me',
+agents: DEFAULT_AGENTS,
 	});
 	assert.deepEqual(
 		shown.map((machine) => [machine.machine, machine.title, machine.state, machine.why]),

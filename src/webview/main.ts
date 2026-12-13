@@ -1,6 +1,8 @@
-import type { FromWebviewMessage, Guide, MachineView, PaneView, Place, RowView, SpaceView, TabView, ThemeFacts, ToWebviewMessage, ViewState } from '../view/protocol';
+import type { Base } from '../hc/agents';
+import type { FromWebviewMessage, Guide, ItemView, MachineView, PaneView, Place, RowView, SpaceView, TabView, ThemeFacts, ToWebviewMessage, ViewState } from '../view/protocol';
 import type { Dot, MachineState } from '../hc/types';
 import { GLYPHS, type Glyph } from './codicons';
+import { BADGES, BASES, CLEARANCE, DISC, EVEN_ODD, TRIANGLE } from './marks';
 
 declare function acquireVsCodeApi(): { postMessage(message: unknown): void };
 
@@ -128,14 +130,22 @@ function textPart(key: string, className: string, text: string, tag = 'span'): P
 	};
 }
 
-function dotPart(state: Dot): Part {
+/** The mark at the start of a terminal's line, and of the label of its box: what the terminal is, and what its program reported. */
+function statusPart(item: ItemView): Part {
 	return {
-		key: 'dot',
-		tag: 'span',
-		className: 'dot',
-		signature: state,
+		key: 'status',
+		tag: 'svg',
+		className: 'status',
+		signature: `${item.base} ${item.dot}`,
+		make: () => {
+			const node = document.createElementNS(SVG, 'svg');
+			node.setAttribute('viewBox', '0 0 16 16');
+			node.setAttribute('aria-hidden', 'true');
+			return node as unknown as HTMLElement;
+		},
 		set: (node) => {
-			node.className = `dot ${state}`;
+			node.setAttribute('class', `status ${item.dot}`);
+			(node as unknown as SVGSVGElement).replaceChildren(...statusPaths(item.base, item.dot));
 		},
 	};
 }
@@ -152,6 +162,8 @@ function isFolded(key: string, related: boolean): boolean {
 
 function render(state: ViewState): void {
 	last = state;
+	document.body.classList.toggle('reduce-motion', state.reduceMotion === 'on');
+	document.body.classList.toggle('force-motion', state.reduceMotion === 'off');
 	const line = (text: string, className?: string) => el('div', className, text);
 	const nodes: HTMLElement[] = [];
 	nodes.push(line(state.scope ? `Project: ${state.scope}` : 'All terminals', 'scope'));
@@ -308,7 +320,6 @@ function tabPart(machine: MachineView, space: SpaceView, tab: TabView): Part {
 				className: 'tab-head',
 				children: () => [
 					levelPart('layout'),
-					dotPart(tab.dot),
 					textPart('title', 'title', tab.title),
 					...(place
 						? [actionPart('Rename Tab', 'edit', { type: 'renameTab', place }), actionPart('Delete Tab', 'trash', { type: 'deleteTab', place })]
@@ -338,6 +349,7 @@ function actionPart(label: string, icon: Glyph, message: FromWebviewMessage): Pa
 }
 
 const SVG = 'http://www.w3.org/2000/svg';
+root.prepend(statusDefs());
 
 /** A Codicon glyph, drawn in the color of its surroundings. */
 function iconOf(glyph: Glyph): SVGSVGElement {
@@ -348,6 +360,78 @@ function iconOf(glyph: Glyph): SVGSVGElement {
 	path.setAttribute('d', GLYPHS[glyph]);
 	path.setAttribute('fill', 'currentColor');
 	node.append(path);
+	return node;
+}
+
+/** A shape of a mark, filled as its surroundings are. */
+function shape(d: string): SVGPathElement {
+	const path = document.createElementNS(SVG, 'path');
+	path.setAttribute('d', d);
+	path.setAttribute('fill', 'currentColor');
+	return path;
+}
+
+/** What is drawn over a base for each status that draws anything: the cut that keeps the base away from it, and whether it is the badge in the color of its status. */
+const OVER: Partial<Record<Dot, { cut: string; badge: boolean }>> = {
+	working: { cut: 'status-bite', badge: true },
+	blocked: { cut: 'status-corner', badge: true },
+	error: { cut: 'status-bite', badge: true },
+	done: { cut: 'status-bite', badge: true },
+	idle: { cut: 'status-snooze', badge: false },
+};
+
+/** The paths of a mark: the base, cut short of what goes over it, then that: a disc with its sign, a triangle with an exclamation mark cut out of it, or two Z's. For `none` the base alone. */
+function statusPaths(base: Base, dot: Dot): SVGPathElement[] {
+	const ground = shape(BASES[base]);
+	if (EVEN_ODD.has(base)) {
+		ground.setAttribute('fill-rule', 'evenodd');
+	}
+	const over = OVER[dot];
+	if (!over) {
+		return [ground];
+	}
+	ground.setAttribute('mask', `url(#${over.cut})`);
+	const top = shape(BADGES[dot as keyof typeof BADGES]);
+	top.setAttribute('fill-rule', 'evenodd');
+	if (over.badge) {
+		top.setAttribute('class', 'badge');
+	}
+	if (dot === 'working') {
+		// The disc turns about its own centre, which the marks name: the disc being a circle, its sign is what moves.
+		top.style.transformOrigin = `${DISC.cx}px ${DISC.cy}px`;
+	}
+	return [ground, top];
+}
+
+/**
+ * The three cuts every mark shares, in the box a mark is drawn in: each keeps the base 0.9 px away from
+ * what is drawn over it. In the document once, as every mark refers to them by their id.
+ */
+function statusDefs(): SVGSVGElement {
+	const node = document.createElementNS(SVG, 'svg');
+	node.setAttribute('width', '0');
+	node.setAttribute('height', '0');
+	node.setAttribute('aria-hidden', 'true');
+	node.style.position = 'absolute';
+	const defs = document.createElementNS(SVG, 'defs');
+	const withAttributes = <T extends Element>(node: T, attributes: Record<string, string>): T => {
+		for (const [name, value] of Object.entries(attributes)) {
+			node.setAttribute(name, value);
+		}
+		return node;
+	};
+	const mask = (id: string): SVGMaskElement => {
+		const cut = withAttributes(document.createElementNS(SVG, 'mask'), { id, maskUnits: 'userSpaceOnUse', x: '0', y: '0', width: '16', height: '16' });
+		cut.append(withAttributes(document.createElementNS(SVG, 'rect'), { width: '16', height: '16', fill: '#fff' }));
+		defs.append(cut);
+		return cut;
+	};
+	mask('status-bite').append(withAttributes(document.createElementNS(SVG, 'circle'), { cx: String(DISC.cx), cy: String(DISC.cy), r: String(DISC.keep), fill: '#000' }));
+	for (const [id, d] of [['status-corner', TRIANGLE], ['status-snooze', BADGES.idle]] as const) {
+		const outline = withAttributes(shape(d), { fill: '#000', stroke: '#000', 'stroke-width': String(CLEARANCE), 'stroke-linejoin': 'round' });
+		mask(id).append(outline);
+	}
+	node.append(defs);
 	return node;
 }
 
@@ -380,7 +464,7 @@ function panePart(pane: PaneView, at: number): Part {
 			node.classList.toggle('open', pane.open);
 		},
 		children: () => [
-			{ key: 'head', tag: 'span', className: 'head', children: () => [dotPart(pane.dot), textPart('label', 'label', pane.label)] },
+{ key: 'head', tag: 'span', className: 'head', children: () => [...(pane.address === null ? [] : [statusPart(pane)]), textPart('label', 'label', pane.label)] },
 			...(pane.sub ? [textPart('sub', 'sub', pane.sub)] : []),
 		],
 	};
@@ -425,7 +509,7 @@ function rowPart(row: RowView): Part {
 			}
 			node.classList.toggle('open', row.open);
 		},
-		children: () => [...(row.tree.length > 0 ? [treePart(row.tree)] : []), dotPart(row.dot), textPart('title', 'title', row.row)],
+children: () => [...(row.tree.length > 0 ? [treePart(row.tree)] : []), statusPart(row), textPart('title', 'title', row.row)],
 	};
 }
 

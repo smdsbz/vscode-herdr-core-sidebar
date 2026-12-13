@@ -94,7 +94,8 @@ export class TerminalsView implements vscode.WebviewViewProvider {
 		};
 		const stateView: ViewState = {
 			connection,
-			scope: projectLine(folders),
+scope: projectLine(folders),
+reduceMotion: reduceMotion(),
 			machines: buildMachines({
 				terminals: this.watcher.store.all(),
 				layoutDocs: this.watcher.layoutDocs,
@@ -104,6 +105,7 @@ export class TerminalsView implements vscode.WebviewViewProvider {
 				caseMode: caseModeFor(process.platform),
 				open: this.terminals.openAddresses(),
 				home: homeFolder(),
+agents: agentCommands(),
 				seen: (t) => this.terminals.seen.of(t),
 			}),
 		};
@@ -172,6 +174,16 @@ export class TerminalsView implements vscode.WebviewViewProvider {
 </body>
 </html>`;
 	}
+}
+
+/** The commands of the agent CLIs, as the setting lists them. */
+function agentCommands(): string[] {
+	return vscode.workspace.getConfiguration('herdr-core-sidebar').get<string[]>('agentExecutables', []);
+}
+
+/** Whether VS Code reduces motion: `on` always, `auto` as the system says, `off` never. */
+function reduceMotion(): ViewState['reduceMotion'] {
+	return vscode.workspace.getConfiguration('workbench').get<ViewState['reduceMotion']>('reduceMotion', 'auto');
 }
 
 /** The project's folders; none when no project is open. */

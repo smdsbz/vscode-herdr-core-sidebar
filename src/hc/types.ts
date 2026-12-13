@@ -156,26 +156,3 @@ export function statusDot(t: Terminal | undefined, seen: number | null = seenTur
 	}
 	return seen !== null && (t.turn ?? 0) > seen ? 'done' : 'idle';
 }
-
-/** The most urgent of several states, as herdr-app ranks a tab: blocked > error > done > working > idle. */
-export function urgentDot(dots: Iterable<Dot>): Dot {
-	let best: Dot = 'none';
-	let rank = 0;
-	for (const dot of dots) {
-		const r = URGENCY[dot];
-		if (r > rank) {
-			best = dot;
-			rank = r;
-		}
-	}
-	return best;
-}
-
-const URGENCY: Record<Dot, number> = {
-	blocked: 5,
-	error: 4,
-	done: 3,
-	working: 2,
-	idle: 1,
-	none: 0,
-};

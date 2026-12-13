@@ -44,6 +44,10 @@ export function activate(context: vscode.ExtensionContext): void {
 			if (event.affectsConfiguration('herdr-core-sidebar.executable')) {
 				watcher.refresh();
 			}
+			// What a line shows by itself: the agent its terminal runs, and whether the disc of a working turn turns.
+			if (event.affectsConfiguration('herdr-core-sidebar.agentExecutables') || event.affectsConfiguration('workbench.reduceMotion')) {
+				view.schedule();
+			}
 			if (
 				event.affectsConfiguration('terminal.integrated.foreground') ||
 				event.affectsConfiguration('terminal.integrated.background') ||

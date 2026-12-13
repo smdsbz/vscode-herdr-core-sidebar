@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SeenLog } from './seen';
 import { terminal } from './testdata';
-import { SEEN_LABEL, seenTurn, statusDot, urgentDot } from './types';
+import { SEEN_LABEL, seenTurn, statusDot } from './types';
 
 const seen = (turn: number): Record<string, string> => ({ [SEEN_LABEL]: String(turn) });
 /** An agent of `t1` that reported `word`, at its `turn`th, with the labels and the making time given. */
@@ -25,11 +25,6 @@ test('a terminal that needs someone, or is working, is shown as it says, whateve
 	assert.equal(statusDot(terminal('t1', { turn: 3 }), 0), 'none', 'a program that reports nothing');
 	assert.equal(statusDot(terminal('t1', { turn: 1, state: 'finished', status: { state: 'done' } }), 0), 'none', 'ended');
 	assert.equal(statusDot(undefined, 0), 'none');
-});
-
-test('what was looked at no longer counts as news, next to what was not', () => {
-	assert.equal(urgentDot([statusDot(finished(1), 1), 'working']), 'working');
-	assert.equal(urgentDot([statusDot(finished(1), 0), 'working']), 'done');
 });
 
 test('the label is read as a turn, or as nothing', () => {

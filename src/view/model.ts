@@ -1,8 +1,9 @@
+import { baseOf } from '../hc/agents';
 import { terminalsOf } from '../hc/document';
 import { layoutTab, type Rect, type TabLayout } from '../hc/layout';
 import { reportOf, spaceName, tabName, terminalName } from '../hc/names';
 import { folderName, isInside, type PathCase } from '../hc/paths';
-import { SPACE_LABEL, TAB_LABEL, WHERE_LABEL, agentOf, currentFolder, isRecord, machineOf, seenTurn, statusDot, statusWord, urgentDot, type Dot, type JsonRecord, type MachineInfo, type Terminal } from '../hc/types';
+import { SPACE_LABEL, TAB_LABEL, WHERE_LABEL, agentOf, currentFolder, isRecord, machineOf, seenTurn, statusDot, statusWord, type JsonRecord, type MachineInfo, type Terminal } from '../hc/types';
 import type { Guide, ItemView, MachineView, PaneView, SpaceView, TabView } from './protocol';
 
 export interface ScopeFolder {
@@ -23,6 +24,8 @@ export interface ModelInput {
 	caseMode: PathCase;
 	open: ReadonlySet<string>;
 	home: string;
+/** The commands of the agent CLIs: a terminal that runs one is an agent's. */
+agents: readonly string[];
 	/** The last turn a person looked at each terminal; null when nothing is known. The `herdr.seen` label alone, when left out. */
 	seen?: (t: Terminal) => number | null;
 }
@@ -134,7 +137,7 @@ export function buildMachines(input: ModelInput): MachineView[] {
 		}
 	}
 
-	const item = (address: string): Described => describe(address, all.get(address), input.home, input.open.has(address), seen);
+const item = (address: string): Described => describe(address, all.get(address), input.home, input.open.has(address), seen, input.agents);
 	const views: MachineView[] = [];
 	for (const machine of order) {
 		const info = machine === null ? null : input.machines.find((candidate) => candidate.name === machine);
@@ -164,22 +167,16 @@ export function buildMachines(input: ModelInput): MachineView[] {
 			}
 			const panes: PaneView[] = entry.panes.map((pane) =>
 				pane.address === null
-					? { address: null, paneId: pane.id, ...pane.rect, label: pane.kind, sub: '', dot: 'none', tooltip: `a ${pane.kind} pane`, open: false }
+? { address: null, paneId: pane.id, ...pane.rect, label: pane.kind, sub: '', dot: 'none', base: 'terminal', tooltip: `a ${pane.kind} pane`, open: false }
 					: { address: pane.address, paneId: pane.id, ...pane.rect, ...item(pane.address) },
 			);
 			// Only a split shows where its terminals sit: a tab with one pane on screen is lines, that terminal first.
 			const drawn = panes.length > 1;
-			// A helper that is done does not count into the dot of its tab, as herdr-app ranks an agent; its own line shows it.
-			const dotOf = (t: Terminal): Dot => {
-				const dot = statusDot(t, seen(t));
-				return dot === 'done' && tabHelpers.includes(t) ? 'idle' : dot;
-			};
-			const tab: TabView = {
+const tab: TabView = {
 				key: `${String(entry.space.id ?? entry.spaceIndex)}\u0000${String(entry.tab.id ?? entry.tabIndex)}`,
 				spaceId: idOf(entry.space),
 				tabId: idOf(entry.tab),
 				title: tabName(entry.tab, terminals, entry.tabIndex),
-				dot: urgentDot(terminals.map(dotOf)),
 				panes: drawn ? panes : [],
 				rows: tabLines(
 					[
@@ -315,7 +312,7 @@ interface Described extends ItemView {
 	row: string;
 }
 
-function describe(address: string, t: Terminal | undefined, home: string, open: boolean, seen: (t: Terminal) => number | null): Described {
+function describe(address: string, t: Terminal | undefined, home: string, open: boolean, seen: (t: Terminal) => number | null, agents: readonly string[]): Described {
 	let label: string;
 	let sub: string;
 	let row: string;
@@ -335,7 +332,7 @@ function describe(address: string, t: Terminal | undefined, home: string, open: 
 		sub = label !== folder ? folder : agent !== label ? agent : '';
 		row = lineTitle(folder, text(t.name) || reportOf(t) || agent || address);
 	}
-	return { label, sub, row, dot: statusDot(t, t ? seen(t) : null), tooltip: tooltip(address, t), open };
+return { label, sub, row, dot: statusDot(t, t ? seen(t) : null), base: baseOf(t, agents), tooltip: tooltip(address, t), open };
 }
 
 /** "folder / name", as herdr-app's titles read "space / tab"; a name that repeats the folder stands alone. */
