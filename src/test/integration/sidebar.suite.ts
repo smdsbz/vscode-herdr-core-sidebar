@@ -493,6 +493,68 @@ suite('herdr-core sidebar', () => {
 		});
 	});
 
+	suite('a terminal the sidebar detaches', () => {
+		const FOLDER = tmpdir();
+		let watcher: HcWatcher;
+		let manager: TerminalManager;
+		let notifier: TerminalNotifier;
+		/** The VS Code terminal that shows that core terminal, told by the address its name ends with. */
+		const shown = (of: string): vscode.Terminal | undefined => vscode.window.terminals.find((terminal) => terminal.name.endsWith(` (${of})`));
+
+		suiteSetup(function () {
+			this.timeout(60000);
+			watcher = new HcWatcher(() => {});
+			manager = new TerminalManager(watcher, () => terminalDisplay({ fg: null, bg: null, cursor: null }), () => {});
+			notifier = new TerminalNotifier(watcher, manager);
+			watcher.start();
+			return until(() => watcher.state.kind === 'ready', 'the core');
+		});
+
+		suiteTeardown(() => {
+			notifier.dispose();
+			for (const terminal of vscode.window.terminals) {
+				terminal.dispose();
+			}
+			manager.dispose();
+			watcher.dispose();
+		});
+
+		test('keeps running in hc: only its tab closes, its line is no longer open, and a click opens it again', async () => {
+			const address = await agents.program(FOLDER);
+			manager.open(address);
+			await until(() => shown(address) !== undefined, 'the terminal as a VS Code terminal');
+			assert.equal(manager.openAddresses().has(address), true, 'its line is marked open');
+			manager.detach(address);
+			// Before VS Code says the tab closed, the row must already not show a terminal that is gone.
+			assert.equal(manager.openAddresses().has(address), false, 'out of the table at once');
+			await until(() => shown(address) === undefined, 'its tab to be closed');
+			assert.equal(watcher.store.get(address)?.state, 'live', 'still running in hc');
+			manager.open(address);
+			await until(() => shown(address) !== undefined, 'the terminal open again');
+			assert.equal(manager.openAddresses().has(address), true, 'its line marked open again');
+		});
+
+		test('says nothing: it is not a kill', async () => {
+			toasts.shown.length = 0;
+			const address = await agents.program(FOLDER);
+			manager.open(address);
+			await until(() => shown(address) !== undefined, 'the terminal as a VS Code terminal');
+			manager.detach(address);
+			await until(() => shown(address) === undefined, 'its tab to be closed');
+			await sleep(600);
+			assert.deepEqual(toasts.shown, []);
+		});
+
+		test('leaves a terminal that is not open alone', async () => {
+			const address = await agents.program(FOLDER);
+			manager.detach(address);
+			await sleep(300);
+			assert.equal(shown(address), undefined, 'no VS Code terminal was made');
+			assert.equal(manager.openAddresses().has(address), false);
+			assert.equal(watcher.store.get(address)?.state, 'live', 'still running in hc');
+		});
+	});
+
 	suite('a new tab', () => {
 		const FOLDER = tmpdir();
 		type Ask = (options: vscode.InputBoxOptions) => Thenable<string | undefined>;

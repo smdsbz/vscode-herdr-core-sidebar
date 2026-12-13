@@ -81,6 +81,25 @@ export class TerminalManager implements vscode.Disposable {
 		this.watcher.changed();
 	}
 
+	/**
+	 * Closes the VS Code terminal of a core terminal, as closing its tab by hand does: the core terminal
+	 * keeps running, and the line opens it again on a click. Out of the table before the tab goes, so
+	 * that until VS Code says it closed, a click on the row shows no terminal that is gone.
+	 */
+	detach(address: string): void {
+		const session = this.sessions.get(address);
+		if (!session || session.terminal.exitStatus !== undefined) {
+			return;
+		}
+		this.sessions.delete(address);
+		if (this.active === address) {
+			this.active = null;
+		}
+		session.terminal.dispose();
+		this.detachEmitter.fire(address);
+		this.watcher.changed();
+	}
+
 	/** The terminals shown as VS Code terminals right now. */
 	openAddresses(): Set<string> {
 		const open = new Set<string>();

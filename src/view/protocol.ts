@@ -110,6 +110,8 @@ export type ToWebviewMessage = { type: 'state'; state: ViewState } | { type: 'th
 /** What the sidebar asks for. A change names its place so it lands on the right machine. */
 export type FromWebviewMessage =
 	| { type: 'open'; address: string }
+	/** Closes the VS Code terminal of a core terminal; the core terminal keeps running. */
+	| { type: 'detach'; address: string }
 	| { type: 'refresh' }
 	| { type: 'theme'; facts: ThemeFacts }
 	| { type: 'ready' }

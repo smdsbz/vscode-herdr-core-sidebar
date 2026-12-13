@@ -129,6 +129,9 @@ agents: agentCommands(),
 			case 'open':
 				this.terminals.open(message.address);
 				break;
+			case 'detach':
+				this.terminals.detach(message.address);
+				break;
 			case 'refresh':
 				this.watcher.refresh();
 				break;

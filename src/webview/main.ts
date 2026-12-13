@@ -564,18 +564,15 @@ list.addEventListener('contextmenu', (event) => {
 	const spaceId = tabNode?.dataset.space;
 	// A pane can be split only when the layout says which tab of which space holds it.
 	const place: Place | null = paneId && tabId && spaceId ? { machine: tabNode?.dataset.machine || null, spaceId, tabId } : null;
-	openMenu(
-		event,
-		place
-			? [
-					{ label: 'Split Right', icon: 'split-horizontal', message: { type: 'split', place, paneId, direction: 'right' } },
-					{ label: 'Split Down', icon: 'split-vertical', message: { type: 'split', place, paneId, direction: 'down' } },
-					remove,
-				]
-			: [remove],
-		target,
-		address,
-	);
+	const splits: Entry[] = place
+		? [
+				{ label: 'Split Right', icon: 'split-horizontal', message: { type: 'split', place, paneId, direction: 'right' } },
+				{ label: 'Split Down', icon: 'split-vertical', message: { type: 'split', place, paneId, direction: 'down' } },
+			]
+		: [];
+	// Only a terminal that is open in VS Code can be detached: closing its tab asks nothing of hc, and a click on the row opens it again.
+	const detach: Entry[] = target.classList.contains('open') ? [{ label: 'Detach', icon: 'close', message: { type: 'detach', address } }] : [];
+	openMenu(event, [...splits, ...detach, remove], target, address);
 });
 
 function openMenu(event: MouseEvent, entries: readonly Entry[], origin: HTMLElement, address: string): void {

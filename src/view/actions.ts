@@ -21,7 +21,7 @@ export interface MachineTools {
 }
 
 /** The messages that change the layout. */
-export type ChangeMessage = Exclude<FromWebviewMessage, { type: 'open' | 'refresh' | 'theme' | 'ready' }>;
+export type ChangeMessage = Exclude<FromWebviewMessage, { type: 'open' | 'detach' | 'refresh' | 'theme' | 'ready' }>;
 
 /**
  * What the sidebar's buttons and menus ask for. It asks first where the answer
