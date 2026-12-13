@@ -96,9 +96,18 @@ function sync(parent: HTMLElement, parts: readonly Part[]): void {
 	}
 }
 
-/** An SVG icon among HTML elements: nothing is asked of it but its class. */
+/** An SVG icon among HTML elements: nothing is asked of it but its class, and it is drawn again when its glyph changes, as a row's does when it folds. */
 function levelPart(glyph: Glyph): Part {
-	return { key: 'level', tag: 'svg', className: 'level', make: () => level(glyph) as unknown as HTMLElement };
+	return {
+		key: 'level',
+		tag: 'svg',
+		className: 'level',
+		signature: glyph,
+		make: () => level(glyph) as unknown as HTMLElement,
+		set: (node) => {
+			(node as unknown as SVGSVGElement).replaceChildren(shape(GLYPHS[glyph]));
+		},
+	};
 }
 
 /** The left of a row that folds, up to its actions: the icon of its level, which gives way to the folding arrow while the pointer is over the row, then the title and what follows it. A click folds or unfolds. */
@@ -235,6 +244,8 @@ function machinePart(machine: MachineView): Part {
 	const away = machine.state === 'needs_login' || machine.state === 'unreachable';
 	const key = machine.machine ?? '';
 	const glyph: Glyph = machine.machine === null ? 'vm' : 'remote-explorer';
+	// The icon while the row is folded: the machine's own with the monitor's screen filled.
+	const foldedGlyph: Glyph = machine.machine === null ? 'vm-filled' : 'vm-connect-filled';
 	const stateText = reachable ? [] : [textPart('state', 'state', stateWord(machine.state))];
 	// A machine with nothing in it has nothing to fold.
 	const foldable = machine.spaces.length > 0 || machine.rows.length > 0;
@@ -256,7 +267,7 @@ function machinePart(machine: MachineView): Part {
 					node.title = machine.why ?? '';
 				},
 				children: () => [
-...(foldable ? [togglePart(key, glyph, machine.title, folded, stateText)] : [levelPart(glyph), textPart('title', 'title', machine.title), ...stateText]),
+					...(foldable ? [togglePart(key, folded ? foldedGlyph : glyph, machine.title, folded, stateText)] : [levelPart(glyph), textPart('title', 'title', machine.title), ...stateText]),
 					...(reachable ? [actionPart('New Space', 'new-folder', { type: 'newSpace', machine: machine.machine })] : []),
 					...(away ? [actionPart('Log in in a terminal', 'log-in', { type: 'loginMachine', machine: machine.machine ?? '' })] : []),
 				],
@@ -295,7 +306,7 @@ function spacePart(machine: MachineView, space: SpaceView): Part {
 				tag: 'div',
 				className: 'space-head',
 				children: () => [
-togglePart(space.key, 'folder-opened', space.title, folded, [], true),
+					togglePart(space.key, folded ? 'folder' : 'folder-opened', space.title, folded, [], true),
 					...(place
 						? [
 								actionPart('New Tab', 'empty-window', { type: 'newTab', place }),
