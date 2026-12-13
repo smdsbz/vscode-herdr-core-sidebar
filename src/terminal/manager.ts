@@ -69,7 +69,9 @@ export class TerminalManager implements vscode.Disposable {
 			return;
 		}
 		const name = this.nameOf(address);
-		const pty = new HcTerminalPty(this.watcher, address, Math.max(0, vscode.workspace.getConfiguration('herdr-core-sidebar').get<number>('historyLines', 1000)), this.display, name);
+		// The built-in setting declares neither minimum nor integer; hc's history is an unsigned integer.
+		const history = Math.max(0, Math.round(vscode.workspace.getConfiguration('terminal.integrated').get<number>('scrollback', 1000)));
+		const pty = new HcTerminalPty(this.watcher, address, history, this.display, name);
 		pty.onKilled(() => this.killEmitter.fire(address));
 		const terminal = vscode.window.createTerminal({ name, pty });
 		this.sessions.set(address, { terminal, pty });

@@ -127,13 +127,6 @@
 					"default": "",
 					"markdownDescription": "Path to the `hc` executable. Leave empty to look for `hc` / `herdr-core` on PATH, then in herdr-core's default install folder."
 				},
-				"herdr-core-sidebar.historyLines": {
-					"type": "number",
-					"scope": "window",
-					"default": 1000,
-					"minimum": 0,
-				"description": "Lines of scrollback to show when entering a terminal."
-			},
 			"herdr-core-sidebar.agentExecutables": {
 				"type": "array",
 				"items": {

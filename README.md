@@ -125,6 +125,7 @@ With a project open, the row of another machine is folded: click it to see its s
     In the picture: **1** the list calls the terminal `claude · Running tests`: the agent, then what it reports. Its box is narrow, so there the name is cut short with `…`. **2** its tab adds the address, `claude · Running tests (t2)`. **3** the quick pick lists every open terminal under the name of its tab. The list calls a terminal by the name given in hc, as `review`; else by its agent and what it reports; else by the program it runs, as `bash`, with its folder on the line under it. A name typed into a tab by hand lasts until the list's name changes.
 
 - **The program keeps running.** Closing the VS Code tab only detaches you. What runs in the terminal stays alive in hc.
+- **The history on entering follows VS Code's own setting.** Entering a terminal gets from hc as many lines of scrollback as `terminal.integrated.scrollback` gives the terminal, so what is sent fills what it keeps.
 - **A green tick goes away once you look.** `done` means the agent stopped working and nobody has looked since. Bringing its terminal to the front in VS Code, or looking at the agent in another Herdr client, turns the mark back to idle everywhere: hc keeps the last turn somebody looked at on the terminal, as its `herdr.seen` label.
 - **The last viewer to act sets the size.** This is hc's rule for every viewer: when you type in or resize the VS Code terminal, the terminal takes that size everywhere.
 - **Right-click follows VS Code's own setting.** These are ordinary VS Code terminals, so right-click does what `terminal.integrated.rightClickBehavior` says, as in any other terminal: with `default` it opens VS Code's menu, which has **Paste**; with `nothing` no menu opens, unless you hold **Shift** while right-clicking. A program that asked for the terminal to send it mouse events, as vim with `mouse=a`, gets every plain right-click, whatever the setting.
@@ -157,7 +158,6 @@ In a remote window the extension runs on the remote machine, so it lists that ma
 | Setting | Default | Description |
 | --- | --- | --- |
 | `herdr-core-sidebar.executable` | empty | Path to `hc`. When empty, `hc` or `herdr-core` is looked up on `PATH`, then in hc's default install folder. |
-| `herdr-core-sidebar.historyLines` | `1000` | Lines of scrollback to show when you enter a terminal. |
 | `herdr-core-sidebar.agentExecutables` | `qoder`, `qwen`, `claude`, `codex`, `opencode`, `pi`, `gemini`, `copilot`, `grok`, `cursor`, `amp`, `goose` | The agent CLIs, each by the command that starts it; one that is not on PATH by the path of its executable. A terminal that runs one of them is an agent's terminal, and its line starts with that agent's mark. An agent of the list that this sidebar has no logo for shows the generic agent's glyph. |
 
 ## Commands

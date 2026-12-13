@@ -142,6 +142,30 @@ suite('herdr-core sidebar', () => {
 			assert.equal(attached('alpha').length, 0);
 			toasts.answer = undefined;
 		});
+
+		test('asks hc for the scrollback that VS Code itself keeps, and never below zero', async () => {
+			const setting = vscode.workspace.getConfiguration('terminal.integrated');
+			const asked: { terminal: string; history: number }[] = [];
+			const real = watcher.attach.bind(watcher);
+			(watcher as { attach?: typeof watcher.attach }).attach = async (params, callbacks) => {
+				asked.push({ terminal: params.terminal, history: params.history });
+				return real(params, callbacks);
+			};
+			try {
+				await setting.update('scrollback', 300, vscode.ConfigurationTarget.Global);
+				manager.open(agents.address.racing);
+				await until(() => asked.some((a) => a.terminal === agents.address.racing), 'hc to be asked for the scrollback');
+				assert.equal(asked.find((a) => a.terminal === agents.address.racing)?.history, 300);
+				await setting.update('scrollback', -3, vscode.ConfigurationTarget.Global);
+				const other = await agents.program(tmpdir());
+				manager.open(other);
+				await until(() => asked.some((a) => a.terminal === other), 'hc to be asked for the scrollback of the second terminal');
+				assert.equal(asked.find((a) => a.terminal === other)?.history, 0);
+			} finally {
+				delete (watcher as { attach?: typeof watcher.attach }).attach;
+				await setting.update('scrollback', undefined, vscode.ConfigurationTarget.Global);
+			}
+		});
 	});
 
 	suite('the terminal in front', () => {
