@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { rename } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -33,12 +33,14 @@ const AGENT = [
 	'',
 ].join('\n');
 
-/** A stand-in that reports once and leaves, as an agent CLI does when its task is done: `ok` exits 0, `fail` exits 3. A .cmd, for Windows starts it; a .sh path would not start at all. */
-const LEAVING = (code: number) =>
-	[
-		'@echo off',
-		`node -e "process.stdout.write('\\x1b]7501;state=working:app=fake-agent\\x1b\\\\');setTimeout(function(){process.exit(${code})},1000)"`,
-	].join('\r\n');
+/** A stand-in that reports once and leaves, as an agent CLI does when its task is done: `ok` exits 0, `fail` exits 3. Both are named alike, so what warns of `fail` is the same word everywhere. A batch file on Windows, which hc starts through cmd; an executable shell script anywhere else, which hc starts by its path alone. */
+const LEAVING = (code: number): string =>
+	process.platform === 'win32'
+		? [
+				'@echo off',
+				`node -e "process.stdout.write('\\x1b]7501;state=working:app=fake-agent\\x1b\\\\');setTimeout(function(){process.exit(${code})},1000)"`,
+			].join('\r\n')
+		: ['#!/bin/sh', "printf '\\033]7501;state=working:app=fake-agent\\033\\\\'", 'sleep 1', `exit ${code}`].join('\n');
 
 export const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -104,6 +106,11 @@ export class Agents {
 		this.leave = { ok: join(this.dir, 'agent-ok.cmd'), fail: join(this.dir, 'agent-fail.cmd') };
 		writeFileSync(this.leave.ok, LEAVING(0));
 		writeFileSync(this.leave.fail, LEAVING(3));
+		// hc execs the path itself anywhere but Windows, where it runs a batch file through cmd: only the script needs its permission to run.
+		if (process.platform !== 'win32') {
+			chmodSync(this.leave.ok, 0o755);
+			chmodSync(this.leave.fail, 0o755);
+		}
 	}
 
 	/** A stand-in agent by each name, reporting what it is given. */
