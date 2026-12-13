@@ -77,7 +77,7 @@ suite('herdr-core sidebar', () => {
 			assert.deepEqual(toasts.shown, []);
 			await agents.say('alpha', 'blocked|Allow this command?');
 			await until(() => toasts.shown.length === 1, 'a notification');
-			assert.deepEqual(toasts.shown[0], { kind: 'warning', message: `alpha (${agents.address.alpha}) is blocked: Allow this command?`, buttons: [DISMISS, GO_TO_TERMINAL] });
+			assert.deepEqual(toasts.shown[0], { kind: 'warning', message: `alpha (${agents.address.alpha}) is blocked: Allow this command?`, buttons: [GO_TO_TERMINAL, DISMISS] });
 			toasts.shown.length = 0;
 		});
 
@@ -129,7 +129,7 @@ suite('herdr-core sidebar', () => {
 			toasts.answer = () => new Promise<string | undefined>((resolve) => (choose = resolve));
 			await agents.say('alpha', 'done|All good');
 			await until(() => toasts.shown.length === 1, 'the notification');
-			assert.deepEqual(toasts.shown[0], { kind: 'info', message: `alpha (${agents.address.alpha}) is done: All good`, buttons: [DISMISS, GO_TO_TERMINAL] });
+			assert.deepEqual(toasts.shown[0], { kind: 'info', message: `alpha (${agents.address.alpha}) is done: All good`, buttons: [GO_TO_TERMINAL, DISMISS] });
 			toasts.shown.length = 0;
 			// A kill with the tab open is news of its own now, which this test is not about.
 			attached('alpha')[0].dispose();
@@ -211,7 +211,7 @@ suite('herdr-core sidebar', () => {
 			await reports('working');
 			await reports('done|All tests pass again');
 			await until(() => toasts.shown.length === 1, 'the notification');
-			assert.deepEqual(toasts.shown[0], { kind: 'info', message: `fake-agent (${address}) is done: All tests pass again`, buttons: [DISMISS, GO_TO_TERMINAL] });
+			assert.deepEqual(toasts.shown[0], { kind: 'info', message: `fake-agent (${address}) is done: All tests pass again`, buttons: [GO_TO_TERMINAL, DISMISS] });
 			toasts.shown.length = 0;
 		});
 
@@ -233,7 +233,7 @@ suite('herdr-core sidebar', () => {
 			await reports('working');
 			await reports('done|All tests pass again');
 			await until(() => toasts.shown.length === 1, 'the notification');
-			assert.deepEqual(toasts.shown[0], { kind: 'info', message: `fake-agent (${address}) is done: All tests pass again`, buttons: [DISMISS, GO_TO_TERMINAL] });
+			assert.deepEqual(toasts.shown[0], { kind: 'info', message: `fake-agent (${address}) is done: All tests pass again`, buttons: [GO_TO_TERMINAL, DISMISS] });
 			toasts.shown.length = 0;
 		});
 	});
@@ -603,7 +603,7 @@ suite('herdr-core sidebar', () => {
 			toasts.answer = () => new Promise<string | undefined>((resolve) => (choose = resolve));
 			await agents.say('gamma', 'blocked|Allow this command?');
 			await until(() => toasts.shown.length === 1, 'the notification');
-			assert.deepEqual(toasts.shown[0], { kind: 'warning', message: `gamma (${agents.address.gamma}) is blocked: Allow this command?`, buttons: [DISMISS, GO_TO_TERMINAL] });
+			assert.deepEqual(toasts.shown[0], { kind: 'warning', message: `gamma (${agents.address.gamma}) is blocked: Allow this command?`, buttons: [GO_TO_TERMINAL, DISMISS] });
 			choose?.(GO_TO_TERMINAL);
 			await until(() => inFront('gamma'), 'gamma in front');
 			toasts.answer = undefined;

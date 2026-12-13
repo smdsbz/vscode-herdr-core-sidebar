@@ -47,7 +47,7 @@ export class TerminalNotifier implements vscode.Disposable {
 		const record = this.watcher.store.get(address);
 		const subject = `${terminalLabel(record, address)} (${address})`;
 		const message = noticeMessage(subject, kind, record?.status?.msg);
-		const choice = kind === 'done' ? await vscode.window.showInformationMessage(message, DISMISS, GO_TO_TERMINAL) : await vscode.window.showWarningMessage(message, DISMISS, GO_TO_TERMINAL);
+		const choice = kind === 'done' ? await vscode.window.showInformationMessage(message, GO_TO_TERMINAL, DISMISS) : await vscode.window.showWarningMessage(message, GO_TO_TERMINAL, DISMISS);
 		if (choice === GO_TO_TERMINAL) {
 			this.goTo(address, subject);
 		}
