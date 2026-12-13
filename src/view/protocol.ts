@@ -106,6 +106,8 @@ export interface ViewState {
 	scope: string;
 /** Whether VS Code reduces motion, so that the disc of a working turn stands still: `on` always, `auto` as the system says, `off` never. */
 reduceMotion: 'on' | 'auto' | 'off';
+	/** The commands of the agent CLIs, as the setting lists them: what New Agent Terminal offers. */
+	agents: string[];
 	/** Nothing while hc is not connected: there are no machines to show yet. */
 	machines: MachineView[];
 }
@@ -137,6 +139,8 @@ export type FromWebviewMessage =
 	/** The terminal where hc asks the person to log in to that machine. */
 | { type: 'loginMachine'; machine: string }
 	| { type: 'newLooseTerminal'; machine: string | null; spaceId: string | null }
+	/** Starts the agent CLI in a new tab of the space, as the menu that offered it asked. */
+	| { type: 'newAgentTerminal'; machine: string | null; spaceId: string; command: string }
 	| { type: 'moveToPane'; address: string; place: Place; paneId: string; direction: 'left' | 'right' | 'up' | 'down' }
 	| { type: 'swapWithPane'; address: string; place: Place; paneId: string }
 	| { type: 'moveToTab'; address: string; place: Place }

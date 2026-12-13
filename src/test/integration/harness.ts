@@ -33,6 +33,13 @@ const AGENT = [
 	'',
 ].join('\n');
 
+/** A stand-in that reports once and leaves, as an agent CLI does when its task is done: `ok` exits 0, `fail` exits 3. A .cmd, for Windows starts it; a .sh path would not start at all. */
+const LEAVING = (code: number) =>
+	[
+		'@echo off',
+		`node -e "process.stdout.write('\\x1b]7501;state=working:app=fake-agent\\x1b\\\\');setTimeout(function(){process.exit(${code})},1000)"`,
+	].join('\r\n');
+
 export const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function until(check: () => boolean | Promise<boolean>, what: string, timeout = 15000): Promise<void> {
@@ -83,6 +90,8 @@ export class Agents {
 	readonly address: Record<string, string> = {};
 	/** The terminals started without a name so far, oldest first. */
 	private readonly unnamed: string[] = [];
+	/** The stand-ins that report once and leave: what New Agent Terminal is asked to start in the tests. */
+	readonly leave: { ok: string; fail: string };
 
 	private readonly reports: Record<string, Report>;
 
@@ -92,6 +101,9 @@ export class Agents {
 		reports: Record<string, Report>,
 	) {
 		this.reports = reports;
+		this.leave = { ok: join(this.dir, 'agent-ok.cmd'), fail: join(this.dir, 'agent-fail.cmd') };
+		writeFileSync(this.leave.ok, LEAVING(0));
+		writeFileSync(this.leave.fail, LEAVING(3));
 	}
 
 	/** A stand-in agent by each name, reporting what it is given. */

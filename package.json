@@ -147,7 +147,7 @@
 					"amp",
 					"goose"
 				],
-				"markdownDescription": "The agent CLIs, each by the command that starts it; one that is not on PATH by the path of its executable. A terminal that runs one of them is an agent's terminal, and its line starts with that agent's mark."
+				"markdownDescription": "The agent CLIs, each by the command that starts it; one that is not on PATH by the path of its executable. A terminal that runs one of them is an agent's terminal, and its line starts with that agent's mark. New Agent Terminal offers each of them."
 			}
 			}
 		}

@@ -7,7 +7,7 @@ import { TerminalManager } from '../../terminal/manager';
 import { TerminalNotifier } from '../../terminal/notifier';
 import { HcWatcher } from '../../hc/watch';
 import { HcConnection } from '../../hc/connection';
-import { findPaneOfTerminal, findSpace, spacesOf, tabsOf, terminalsOf } from '../../hc/document';
+import { findPaneOfTerminal, findSpace, findTab, spacesOf, tabsOf, terminalsOf } from '../../hc/document';
 import { LayoutEditor, type Place } from '../../hc/editor';
 import { tabName } from '../../hc/names';
 import { isRecord, SEEN_LABEL, statusDot, WHERE_LABEL, type Dot, type JsonRecord, type Terminal } from '../../hc/types';
@@ -632,6 +632,122 @@ suite('herdr-core sidebar', () => {
 		});
 	});
 
+	suite('an agent terminal', () => {
+		const FOLDER = tmpdir();
+		let watcher: HcWatcher;
+		let manager: TerminalManager;
+		let notifier: TerminalNotifier;
+		let editor: LayoutEditor;
+		let actions: SidebarActions;
+		let spaceId = '';
+		const doc = (): JsonRecord | null => {
+			const read = watcher.layoutDocs.get('');
+			return isRecord(read) ? read : null;
+		};
+		const space = (): JsonRecord | null => (doc() ? findSpace(doc() as JsonRecord, spaceId) : null);
+		const tabs = (): JsonRecord[] => (space() ? tabsOf(space() as JsonRecord) : []);
+		const panesOf = (tab: JsonRecord): string[] => terminalsOf(tab.root);
+		const labelsOf = (address: string): Record<string, string> => watcher.store.get(address)?.labels ?? {};
+
+		suiteSetup(async function () {
+			this.timeout(60000);
+			watcher = new HcWatcher(() => {});
+			manager = new TerminalManager(watcher, () => terminalDisplay({ fg: null, bg: null, cursor: null }), () => {});
+			notifier = new TerminalNotifier(watcher, manager);
+			editor = new LayoutEditor(watcher, () => terminalDisplay({ fg: null, bg: null, cursor: null }), () => {});
+			actions = new SidebarActions(editor, watcher.layoutDocs, () => null, new HcInstaller(() => {}, () => {}), new HcMachines(watcher));
+			watcher.start();
+			await until(() => watcher.state.kind === 'ready', 'the core');
+			await editor.createSpace({ machine: null, name: 'agent-space', folder: FOLDER });
+			const made = spacesOf(watcher.layoutDocs.get('')).find((candidate) => candidate.name === 'agent-space');
+			assert.ok(made, 'the space to be made');
+			spaceId = String(made.id);
+			// The stand-ins count as agents only while the setting lists them, as any agent CLI does.
+			await vscode.workspace.getConfiguration('herdr-core-sidebar').update('agentExecutables', [agents.leave.ok, agents.leave.fail], vscode.ConfigurationTarget.Global);
+		});
+
+		suiteTeardown(async () => {
+			await vscode.workspace.getConfiguration('herdr-core-sidebar').update('agentExecutables', undefined, vscode.ConfigurationTarget.Global);
+			notifier.dispose();
+			editor.dispose();
+			for (const terminal of vscode.window.terminals) {
+				terminal.dispose();
+			}
+			manager.dispose();
+			watcher.dispose();
+		});
+
+		/** Starts the stand-in through the sidebar's own message, as the menu that offered it posts. Returns the terminal's address. */
+		async function start(command: string): Promise<string> {
+			const before = watcher.store.all().map((t) => t.address);
+			await actions.run({ type: 'newAgentTerminal', machine: null, spaceId, command });
+			const made = watcher.store.all().filter((t) => !before.includes(t.address));
+			assert.equal(made.length, 1, 'one terminal was made');
+			return made[0].address;
+		}
+
+		test('starts in a new tab of the space: the pane is in the document, and the labels on the terminal', async () => {
+			const address = await start(agents.leave.ok);
+			const tab = tabs()[tabs().length - 1];
+			assert.deepEqual(panesOf(tab), [address], 'a new tab at the end of the space, holding only it');
+			assert.equal(watcher.store.get(address)?.argv[0], agents.leave.ok, 'the command is the terminal\u2019s program');
+			assert.equal(watcher.store.get(address)?.keep, true, 'kept, as the pane of a tab');
+			await until(() => labelsOf(address)['herdr.space'] === spaceId, 'the space label');
+			assert.equal(labelsOf(address)['herdr.tab'], String(tab.id));
+			await until(() => labelsOf(address).where === 'agent-space / 2', 'told where it is');
+		});
+
+		test('its tab leaves the document with it when it exits, and nothing is said', async () => {
+			const told = toasts.shown.length;
+			const address = await start(agents.leave.ok);
+			const tabId = labelsOf(address)['herdr.tab'];
+			await until(() => watcher.store.get(address)?.state === 'finished', 'the agent to be done');
+			await until(() => (doc() ? findTab(doc() as JsonRecord, tabId) : null) === null, 'its tab to leave the document');
+			assert.equal(tabs().length, 1, 'the space keeps its first tab');
+			await sleep(800);
+			assert.deepEqual(toasts.shown.slice(told), []);
+		});
+
+		test('exiting with another code warns once, with the code and none of what it printed', async () => {
+			const address = await start(agents.leave.fail);
+			const said = `agent-fail.cmd (${address}) exited with code 3.`;
+			await until(() => watcher.store.get(address)?.state === 'finished', 'the agent to be done');
+			// The extension as VS Code runs it is told too, from its own watcher: the same warning.
+			await until(() => toasts.shown.some((toast) => toast.kind === 'warning' && toast.message === said), 'the warning');
+			assert.ok(toasts.shown.every((toast) => toast.message === said), 'nothing else is said');
+			toasts.shown.length = 0;
+		});
+
+		test('a pane whose terminal is not live any more leaves the document once it is read anew', async () => {
+			const read = await watcher.call<{ value: unknown; version: number }>('doc.get', { name: 'herdr-app' });
+			const fresh = structuredClone(read.value) as JsonRecord;
+			const tab = tabsOf(findSpace(fresh, spaceId) as JsonRecord)[0];
+			const shell = terminalsOf(tab.root)[0];
+			tab.root = { id: String(tab.id), type: 'row', children: [{ id: 'p-of-none', type: 'block', content: { terminal: 't-of-none' } }, { id: 'p-of-shell', type: 'block', content: { terminal: shell } }] };
+			// The write's own answer says it landed, so the pane is in the core's document from here: the wait
+			// below reads the core, not the watcher's copy, for that copy cannot show the pane any longer once
+			// the reconciliation has taken it out, however briefly it was there to be seen.
+			await watcher.call('doc.set', { name: 'herdr-app', version: read.version, value: fresh });
+			await until(async () => {
+				const current = await watcher.call<{ value: unknown }>('doc.get', { name: 'herdr-app' });
+				const found = isRecord(current.value) ? findTab(current.value, String(tab.id)) : null;
+				return found === null || terminalsOf(found.tab.root).every((address) => address === shell);
+			}, 'the dead pane to be taken out');
+			const last = await watcher.call<{ value: unknown }>('doc.get', { name: 'herdr-app' });
+			const space = isRecord(last.value) ? findSpace(last.value, spaceId) : null;
+			assert.deepEqual(terminalsOf(tabsOf(space as JsonRecord)[0].root), [shell], 'the pane of the live terminal stayed');
+		});
+
+		test('a terminal that ends with no pane of its own leaves the document alone', async () => {
+			const before = await watcher.call<{ version: number }>('doc.get', { name: 'herdr-app' });
+			const address = await editor.createLoose({ machine: null, folder: FOLDER });
+			await watcher.call('terminal.kill', { terminal: address });
+			await until(() => watcher.store.get(address)?.state === 'finished', 'the loose terminal to be done');
+			await sleep(300);
+			const after = await watcher.call<{ version: number }>('doc.get', { name: 'herdr-app' });
+			assert.equal(after.version, before.version, 'nothing was written');
+		});
+	});
 	suite('the table a connection starts with', () => {
 		test('has what changed while the snapshot was on its way', async () => {
 			const SAID = 'After the snapshot was taken';
@@ -708,6 +824,7 @@ suite('herdr-core sidebar', () => {
 				connection: { state: 'ready', detail: '' },
 				scope: '',
 				reduceMotion: 'auto',
+				agents: [],
 				machines: [
 					{ machine: null, title: 'This computer', state: 'connected', why: null, related: true, spaces: [{ key: spaceId, spaceId, title: 'moves', related: true, tabs: tabs().map((tab, index) => ({ key: String(tab.id), spaceId, tabId: String(tab.id), title: tabName(tab, [], index), panes: [], rows: [] })) }], rows: [] },
 				],

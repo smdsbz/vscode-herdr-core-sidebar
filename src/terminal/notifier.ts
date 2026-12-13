@@ -1,9 +1,10 @@
 import * as vscode from 'vscode';
+import { baseOf } from '../hc/agents';
 import type { EventParams } from '../hc/store';
 import { terminalLabel } from '../hc/types';
 import type { HcWatcher } from '../hc/watch';
 import type { TerminalManager } from './manager';
-import { closedMessage, goneMessage, NoticeTracker, noticeMessage } from './notice';
+import { closedMessage, exitedMessage, goneMessage, NoticeTracker, noticeMessage } from './notice';
 
 const DISMISS = 'Dismiss';
 const GO_TO_TERMINAL = 'Go to terminal';
@@ -39,6 +40,7 @@ export class TerminalNotifier implements vscode.Disposable {
 	}
 
 	private async tell(event: EventParams): Promise<void> {
+		this.warnOfExit(event);
 		const notice = this.tracker.changed(event);
 		if (!notice || this.terminals.inFront(notice.address)) {
 			return;
@@ -51,6 +53,20 @@ export class TerminalNotifier implements vscode.Disposable {
 		if (choice === GO_TO_TERMINAL) {
 			this.goTo(address, subject);
 		}
+	}
+
+	/** An agent’s terminal that ended by exiting with a code other than zero: one warning that says the code, and none of what it printed. Not the one in front, which shows its end itself. */
+	private warnOfExit(event: EventParams): void {
+		const address = event.terminal;
+		if (event.type !== 'finished' || !address || this.terminals.inFront(address)) {
+			return;
+		}
+		const record = this.watcher.store.get(address);
+		const code = record?.exit_code;
+		if (record?.reason !== 'exited' || typeof code !== 'number' || code === 0 || baseOf(record, this.agentCommands()) === 'terminal') {
+			return;
+		}
+		void vscode.window.showWarningMessage(exitedMessage(`${terminalLabel(record, address)} (${address})`, code));
 	}
 
 	/** A terminal attached in VS Code was killed. Its tab is gone, so this is said even to the person who was at it. */
@@ -67,5 +83,10 @@ export class TerminalNotifier implements vscode.Disposable {
 			return;
 		}
 		this.terminals.open(address);
+	}
+
+	/** The commands of the agent CLIs, as the setting lists them. */
+	private agentCommands(): string[] {
+		return vscode.workspace.getConfiguration('herdr-core-sidebar').get<string[]>('agentExecutables', []);
 	}
 }

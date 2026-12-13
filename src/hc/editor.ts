@@ -1,3 +1,4 @@
+import * as vscode from 'vscode';
 import { Buffer } from 'node:buffer';
 import { homedir } from 'node:os';
 import { HcRpcError, type Display } from './connection';
@@ -30,11 +31,32 @@ const MAX_ATTEMPTS = 4;
  * in the machine's document; a terminal it could not place is ended again.
  */
 export class LayoutEditor {
+	private readonly disposables: vscode.Disposable[];
+
 	constructor(
 		private readonly watcher: HcWatcher,
 		private readonly display: () => Display,
 		private readonly log: (message: string) => void,
-	) {}
+	) {
+		// A terminal that ends leaves the layout with its pane; the layouts are read against the terminal table anew.
+		this.disposables = [
+			watcher.onTerminalEvent((event) => {
+				if ((event.type === 'finished' || event.type === 'removed') && event.terminal) {
+					void this.retire(event.terminal);
+				}
+			}),
+			watcher.onDidSettleDocs((machines) => {
+				void this.reconcile(machines);
+			}),
+		];
+	}
+
+	/** Ends what this editor watches for. */
+	dispose(): void {
+		for (const disposable of this.disposables) {
+			disposable.dispose();
+		}
+	}
 
 	/** What closing the pane that shows this terminal takes with it; null when no layout gives it a pane. */
 	closure(address: string): Closure | null {
@@ -109,6 +131,47 @@ export class LayoutEditor {
 			throw new Error('hc started no terminal');
 		}
 		return result.address;
+	}
+
+	/**
+	 * A tab with one terminal that runs an agent CLI, added last in its space, as herdr-app’s plus menu
+	 * places one. The terminal starts with no labels of the layout and with `keep`, and its pane is written
+	 * into the document before its labels are, so no moment is left in which herdr-app would adopt a
+	 * labelled terminal that has no pane into a tab of its own.
+	 */
+	async createAgentTab(options: { machine: string | null; spaceId: string; command: string }): Promise<void> {
+		const space = findSpace(this.cached(options.machine), options.spaceId);
+		if (!space) {
+			throw new Error('the space is gone');
+		}
+		const tabId = freshId('tb');
+		const paneId = freshId('p');
+		const result = await this.watcher.call<{ address?: string }>('terminal.run', {
+			argv: [options.command],
+			cwd: text(space.folder) || null,
+			labels: { 'herdr.seen': '0' },
+			keep: true,
+			no_parent: true,
+			display: this.display(),
+			...onOf(options.machine),
+		});
+		const address = result.address;
+		if (!address) {
+			throw new Error('hc started no terminal');
+		}
+		try {
+			await this.update(options.machine, (doc) => {
+				const current = findSpace(doc, options.spaceId);
+				if (!current) {
+					throw new Error('the space is gone');
+				}
+				addTab(current, newTab(tabId, '', paneId, local(address, options.machine)));
+			});
+			await this.enterTab(address, options.machine, { machine: options.machine, spaceId: options.spaceId, tabId });
+		} catch (error) {
+			void this.end([address]);
+			throw error;
+		}
 	}
 
 	/**
@@ -363,6 +426,55 @@ export class LayoutEditor {
 			tab.name = name;
 		});
 		await this.writeWhere(place.machine);
+	}
+
+	/** A terminal that ended, whoever started it and however it ended: its pane leaves the layout, its tab going with it when it was the last one and its space with its last tab, as herdr-app closes a pane when its program ends. */
+	async retire(address: string): Promise<void> {
+		const machine = machineOf(address);
+		if (!this.hasPane(address)) {
+			return;
+		}
+		try {
+			await this.update(machine, (doc) => {
+				this.takeOutOf(doc, local(address, machine));
+			});
+			await this.writeWhere(machine);
+		} catch (error) {
+			this.log(`could not take ${address} out of the layout: ${error instanceof Error ? error.message : String(error)}`);
+		}
+	}
+
+	/** The layouts against the terminal table, once the documents were read anew: a pane whose terminal is not live any more leaves, as herdr-app tends each of its rounds. */
+	async reconcile(machines: readonly string[]): Promise<void> {
+		await Promise.all(
+			machines.map(async (name) => {
+				const machine = name === '' ? null : name;
+				const gone: string[] = [];
+				for (const space of spacesOf(this.cached(machine))) {
+					for (const tab of tabsOf(space)) {
+						for (const bare of terminalsOf(tab.root)) {
+							const record = this.record(qualify(bare, machine));
+							if (!record || record.state !== 'live') {
+								gone.push(bare);
+							}
+						}
+					}
+				}
+				if (gone.length === 0) {
+					return;
+				}
+				try {
+					await this.update(machine, (doc) => {
+						for (const bare of gone) {
+							this.takeOutOf(doc, bare);
+						}
+					});
+					await this.writeWhere(machine);
+				} catch (error) {
+					this.log(`could not reconcile the layout of ${machine ?? 'this machine'}: ${error instanceof Error ? error.message : String(error)}`);
+				}
+			}),
+		);
 	}
 
 	private cached(machine: string | null): JsonRecord {

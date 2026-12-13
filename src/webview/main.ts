@@ -1,4 +1,4 @@
-import type { Base } from '../hc/agents';
+import { agentLabel, baseForCommand, type Base } from '../hc/agents';
 import type { FromWebviewMessage, Guide, ItemView, MachineView, PaneView, Place, RowView, SpaceView, TabView, ThemeFacts, ToWebviewMessage, ViewState } from '../view/protocol';
 import type { Dot, MachineState } from '../hc/types';
 import { GLYPHS, type Glyph } from './codicons';
@@ -383,6 +383,15 @@ function iconOf(glyph: Glyph): SVGSVGElement {
 	path.setAttribute('d', GLYPHS[glyph]);
 	path.setAttribute('fill', 'currentColor');
 	node.append(path);
+	return node;
+}
+
+/** An agent’s logo, as a menu entry is drawn on: the base of a mark, with nothing over it. */
+function markOf(base: Base): SVGSVGElement {
+	const node = document.createElementNS(SVG, 'svg');
+	node.setAttribute('viewBox', '0 0 16 16');
+	node.setAttribute('aria-hidden', 'true');
+	node.append(...statusPaths(base, 'none'));
 	return node;
 }
 
@@ -815,14 +824,30 @@ list.addEventListener('click', (event) => {
 	}
 });
 
-/** A menu of what to do to one terminal, where it was right-clicked. */
+/**
+ * A menu of what to do, where the right-click was. An entry asks the sidebar for a change — drawn on a
+ * glyph, or on an agent’s logo when it starts one — or opens the entries that follow it, one more choice.
+ */
 interface Entry {
 	label: string;
-	icon: Glyph;
-	message: FromWebviewMessage;
+	/** A codicon the entry is drawn with, when it has no mark. */
+	icon?: Glyph;
+	/** An agent’s logo, instead of a glyph. */
+	mark?: Base;
+	/** The whole command, when the label is only its name. */
+	title?: string;
+	message?: FromWebviewMessage;
+	/** The entries that take this one’s place, when it opens a choice rather than making one. */
+	open?: () => Entry[];
 }
 
 const entry = (label: string, icon: Glyph, message: FromWebviewMessage): Entry => ({ label, icon, message });
+
+/** The agents of the setting, each on its logo: choosing one starts it in a new tab of the space. */
+function agentEntries(machine: string | null, spaceId: string): Entry[] {
+	const agents = last?.agents ?? [];
+	return agents.map((command) => ({ label: agentLabel(command), mark: baseForCommand(command, agents), title: command, message: { type: 'newAgentTerminal', machine, spaceId, command } }));
+}
 
 /** The row an open menu was opened on, and where on it the menu was opened. */
 let menuOn: { node: HTMLElement; dx: number; dy: number } | null = null;
@@ -852,34 +877,63 @@ list.addEventListener('contextmenu', (event) => {
 		openMenu(event, [...splits, ...detach, ...moves, remove], target);
 		return;
 	}
-	// The row of a machine or of a space offers a terminal of no tab: not a common thing, so it is not a button.
+	// The row of a machine or of a space offers terminals to start: not common things, so they are not buttons.
+	// An agent's lands in a new tab of a space — the row's own, from a space's row, or one asked for, from a machine's.
 	const spaceHead = hit?.closest<HTMLElement>('.space-head');
 	const machineHead = hit?.closest<HTMLElement>('.machine-head');
 	const origin = spaceHead ?? machineHead;
 	if (origin && last?.machines.some((candidate) => candidate.machine === machineNear(origin) && candidate.state === 'connected')) {
 		event.preventDefault();
-		openMenu(event, [entry('New Loose Terminal', 'add', { type: 'newLooseTerminal', machine: machineNear(origin), spaceId: spaceHead?.closest<HTMLElement>('.space')?.dataset.space ?? null })], origin);
+		const machine = machineNear(origin);
+		const own = spaceHead?.closest<HTMLElement>('.space')?.dataset.space ?? null;
+		const machineView = last.machines.find((candidate) => candidate.machine === machine);
+		const spaces = own !== null ? [own] : (machineView?.spaces ?? []).filter((candidate) => candidate.spaceId !== null).map((candidate) => candidate.spaceId as string);
+		const startAgent: Entry[] =
+			spaces.length > 0 && last.agents.length > 0
+				? [
+						{
+							label: 'New Agent Terminal…',
+							mark: 'fallback',
+							open: () => (spaces.length === 1 ? agentEntries(machine, spaces[0]) : spaces.map((spaceId) => ({ label: machineView?.spaces.find((candidate) => candidate.spaceId === spaceId)?.title ?? spaceId, icon: 'folder-opened', open: () => agentEntries(machine, spaceId) }))),
+						},
+				  ]
+				: [];
+		openMenu(event, [...startAgent, entry('New Loose Terminal', 'add', { type: 'newLooseTerminal', machine, spaceId: own })], origin);
 	}
 });
+
+/** One entry of the menu, as it is drawn and what choosing it does. */
+const toItem = (item: Entry): HTMLButtonElement => {
+	const node = el('button', 'menu-item');
+	node.type = 'button';
+	node.setAttribute('role', 'menuitem');
+	if (item.title) {
+		node.title = item.title;
+	}
+	node.append(item.mark !== undefined ? markOf(item.mark) : iconOf(item.icon ?? 'add'), el('span', undefined, item.label));
+	node.addEventListener('click', () => {
+		if (item.open) {
+			refillMenu(item.open());
+		} else if (item.message) {
+			hideMenu();
+			post(item.message);
+		}
+	});
+	return node;
+};
 
 function openMenu(event: MouseEvent, entries: readonly Entry[], origin: HTMLElement): void {
 	const rect = origin.getBoundingClientRect();
 	menuOn = { node: origin, dx: event.clientX - rect.left, dy: event.clientY - rect.top };
-	menu.replaceChildren(
-		...entries.map((entry) => {
-			const node = el('button', 'menu-item');
-			node.type = 'button';
-			node.setAttribute('role', 'menuitem');
-			node.append(iconOf(entry.icon), el('span', undefined, entry.label));
-			node.addEventListener('click', () => {
-				hideMenu();
-				post(entry.message);
-			});
-			return node;
-		}),
-	);
+	menu.replaceChildren(...entries.map(toItem));
 	menu.hidden = false;
 	placeMenu();
+	(menu.querySelector('.menu-item') as HTMLElement | null)?.focus();
+}
+
+/** Replaces what the open menu offers, as a choice leads to another: it stays where it was opened. */
+function refillMenu(entries: readonly Entry[]): void {
+	menu.replaceChildren(...entries.map(toItem));
 	(menu.querySelector('.menu-item') as HTMLElement | null)?.focus();
 }
 

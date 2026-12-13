@@ -92,10 +92,12 @@ export class TerminalsView implements vscode.WebviewViewProvider {
 			...this.connectionOf(state),
 			installing: this.installer.busy,
 		};
+		const agents = agentCommands();
 		const stateView: ViewState = {
 			connection,
 scope: projectLine(folders),
 reduceMotion: reduceMotion(),
+			agents,
 			machines: buildMachines({
 				terminals: this.watcher.store.all(),
 				layoutDocs: this.watcher.layoutDocs,
@@ -105,7 +107,7 @@ reduceMotion: reduceMotion(),
 				caseMode: caseModeFor(process.platform),
 				open: this.terminals.openAddresses(),
 				home: homeFolder(),
-agents: agentCommands(),
+				agents,
 				seen: (t) => this.terminals.seen.of(t),
 			}),
 		};

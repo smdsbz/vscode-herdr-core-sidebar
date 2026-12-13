@@ -48,6 +48,7 @@ export class HcWatcher {
 	private readonly stateEmitter = new vscode.EventEmitter<WatchState>();
 	private readonly eventEmitter = new vscode.EventEmitter<EventParams>();
 	private readonly replaceEmitter = new vscode.EventEmitter<void>();
+	private readonly settleEmitter = new vscode.EventEmitter<readonly string[]>();
 	private readonly sessions = new Set<Reattacheable>();
 
 	readonly onDidChange = this.changeEmitter.event;
@@ -55,6 +56,8 @@ export class HcWatcher {
 	readonly onTerminalEvent = this.eventEmitter.event;
 	/** The terminal table was replaced by a fresh snapshot: nothing observed before it is current. */
 	readonly onDidReplaceTerminals = this.replaceEmitter.event;
+	/** The layout documents were read anew: after a connection, a missed round, a machine arriving or a change elsewhere. */
+	readonly onDidSettleDocs = this.settleEmitter.event;
 
 	private connection: HcConnection | null = null;
 	private events: { stream: HcStream | null; line: Buffer; owed: number } | null = null;
@@ -104,6 +107,7 @@ export class HcWatcher {
 		this.stateEmitter.dispose();
 		this.eventEmitter.dispose();
 		this.replaceEmitter.dispose();
+		this.settleEmitter.dispose();
 	}
 
 	/** Opens an attach stream on the live connection; rejects while there is none. */
@@ -201,6 +205,9 @@ export class HcWatcher {
 				session.reconnect();
 			}
 			this.changeEmitter.fire();
+			// The layouts and the terminal table agree from here: the first reading of them together.
+			// (The settle of `fetchDocs` above came before this state, when nothing may be asked of the core.)
+			this.settleEmitter.fire(['', ...this.connected]);
 			await conn.closed;
 			return true;
 		} finally {
@@ -385,6 +392,11 @@ export class HcWatcher {
 			}),
 		);
 		this.changeEmitter.fire();
+		// The moment the layouts and the terminal table agree: what the layouts hold that is not live any more can leave them.
+		// Not before the connection says it is ready: the first reading together is told by `connectOnce` instead.
+		if (this.current.kind === 'ready') {
+			this.settleEmitter.fire(machines);
+		}
 	}
 
 	private setState(state: WatchState): void {

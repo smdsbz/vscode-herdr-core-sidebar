@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DEFAULT_AGENTS, baseOf } from './agents';
+import { DEFAULT_AGENTS, agentLabel, baseForCommand, baseOf } from './agents';
 import { terminal } from './testdata';
 
 const IN = { cwd: 'C:\\Users\\me\\Projects\\app' };
@@ -23,6 +23,19 @@ test('another spelling of a listed agent counts for it, and only while that agen
 	assert.equal(baseOf(terminal('t1', { ...IN, argv: ['qodercli'] }), DEFAULT_AGENTS), 'qoder');
 	assert.equal(baseOf(terminal('t1', { ...IN, argv: ['claude-code'] }), DEFAULT_AGENTS), 'claude');
 	assert.equal(baseOf(terminal('t1', { ...IN, argv: ['qodercli'] }), ['qwen']), 'terminal');
+});
+
+test('a command of the setting is offered on the mark its terminal stands on', () => {
+	assert.equal(baseForCommand('qoder', DEFAULT_AGENTS), 'qoder');
+	assert.equal(baseForCommand('C:\\Tools\\Qoder.CMD', DEFAULT_AGENTS), 'qoder', 'by the name of its file, whatever its case or extension');
+	assert.equal(baseForCommand('kimi', [...DEFAULT_AGENTS, 'kimi']), 'fallback', 'a listed agent nobody has a logo for');
+	assert.equal(baseForCommand('qodercli', ['qodercli']), 'fallback', 'an alias listed alone is generic, as a terminal running it is');
+});
+
+test('a command of the setting is called by its file\u2019s name, without its extension', () => {
+	assert.equal(agentLabel('qoder'), 'qoder');
+	assert.equal(agentLabel('C:\\Tools\\Qoder.CMD'), 'Qoder');
+	assert.equal(agentLabel('/usr/local/bin/claude'), 'claude');
 });
 
 test('any other terminal stands on the terminal\u2019s glyph, a program that reports included', () => {

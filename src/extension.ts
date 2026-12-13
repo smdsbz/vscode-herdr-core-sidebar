@@ -27,6 +27,7 @@ export function activate(context: vscode.ExtensionContext): void {
 		watcher,
 		manager,
 		notifier,
+		editor,
 		machines,
 		installer,
 		// Kept while hidden, which costs memory: opened again, the list is there at once instead of after a remount.

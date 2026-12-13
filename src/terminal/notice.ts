@@ -67,6 +67,11 @@ export function noticeMessage(subject: string, kind: NoticeKind, said: string | 
 	return asTyped(words ? `${subject} ${SAID[kind]}: ${words}` : `${subject} ${SAID[kind]}`);
 }
 
+/** "name (address) exited with code 3." */
+export function exitedMessage(subject: string, code: number): string {
+	return asTyped(`${subject} exited with code ${code}.`);
+}
+
 export function goneMessage(subject: string): string {
 	return asTyped(`Could not open ${subject}: the terminal no longer exists.`);
 }

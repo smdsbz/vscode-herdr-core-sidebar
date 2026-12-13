@@ -79,6 +79,8 @@ export class SidebarActions {
 				return this.machines.inTerminal('machine', 'login', message.machine);
 			case 'newLooseTerminal':
 				return this.newLoose(message.machine, message.spaceId);
+			case 'newAgentTerminal':
+				return this.editor.createAgentTab(message);
 			case 'moveToPane':
 				return this.editor.moveToPane(message.address, message.place, message.paneId, message.direction);
 			case 'swapWithPane':
