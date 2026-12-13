@@ -500,9 +500,9 @@ test('without the layout document every terminal is a line of its machine', () =
 		shown.map((machine) => [machine.title, machine.spaces.length, machine.rows.map((row) => row.address)]),
 		[
 			['This computer', 0, ['t2', 't3', 't10', 't8', 't14', 't15', 't11', 't13', 't9']],
-			['build-box', 0, ['build-box/t4', 'build-box/t5', 'build-box/t6', 'build-box/t9']],
+			['build-box', 0, ['build-box/t9', 'build-box/t4', 'build-box/t5', 'build-box/t6']],
 		],
-		'terminals that say which tab they are in stay together',
+		'all of one moment: the order they were listed in',
 	);
 });
 
@@ -579,7 +579,30 @@ agents: DEFAULT_AGENTS,
 		shown.map((machine) => [machine.machine, machine.title, machine.state, machine.why]),
 		[
 			[null, 'This computer', 'connected', null],
-			['vps', 'vps', 'needs_login', 'the host key is not known yet'],
+['vps', 'vps', 'needs_login', 'the host key is not known yet'],
 		],
+	);
+});
+
+test('the lines of a machine are its terminals in no tab, newest first', () => {
+	const made = (id: string, later: number) => terminal(id, { ...IN_PROJECT, created_ms: 1796782081474 + later });
+	const shown = machines([PROJECT], DOCS, {}, [made('t30', 30), made('t25', 25), made('t20', 20)]);
+	assert.deepEqual(
+		shown[0].rows.map((row) => row.address),
+		['t30', 't25', 't20', 't11', 't13', 't9'],
+		'nobody orders these by hand: the newest first; the fixture ones were made at once, so they keep the order they were listed in',
+	);
+});
+
+test('a line says whether its terminal is in the tab and whether it is live', () => {
+	const shown = machines([PROJECT]);
+	const first = spaces(shown, null)[0].tabs[0];
+	assert.deepEqual(first.rows.map((row) => [row.address, row.inTab, row.live]), [['t10', false, true]], 'a helper follows the terminal that started it, so it is not the tab’s own');
+	assert.deepEqual(first.panes.map((pane) => [pane.address, pane.live]), [['t2', true], ['t3', true]]);
+	const withDead = local({ id: 'tbA', type: 'row', children: [pane('t2'), pane('t3'), pane('t7')] });
+	assert.deepEqual(
+		withDead.spaces[0].tabs[0].panes.map((pane) => [pane.address, pane.live]),
+		[['t2', true], ['t3', true], ['t7', false]],
+		'a finished one stays where it is',
 	);
 });

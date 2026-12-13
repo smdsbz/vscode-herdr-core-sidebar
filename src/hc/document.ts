@@ -191,7 +191,7 @@ export function addTab(space: JsonRecord, tab: JsonRecord): void {
  * parent is reused when it already runs along that axis; otherwise the target is
  * wrapped in a new container `containerId`, which takes the target's size.
  */
-export function splitPane(tab: JsonRecord, targetId: string, axis: 'row' | 'column', block: JsonRecord, containerId: string): boolean {
+export function splitPane(tab: JsonRecord, targetId: string, axis: 'row' | 'column', block: JsonRecord, containerId: string, before = false): boolean {
 	const root = tab.root;
 	if (!isRecord(root)) {
 		return false;
@@ -208,7 +208,7 @@ export function splitPane(tab: JsonRecord, targetId: string, axis: 'row' | 'colu
 			siblings[at].size = { weight: share / 2 };
 		}
 		block.size = { weight: share / 2 };
-		siblings.splice(at + 1, 0, block);
+siblings.splice(at + (before ? 0 : 1), 0, block);
 		return true;
 	}
 	const slot = slotOf(root, targetId);
@@ -216,7 +216,7 @@ export function splitPane(tab: JsonRecord, targetId: string, axis: 'row' | 'colu
 		return false;
 	}
 	const target = slot.parent === null ? root : (childrenOf(slot.parent) as JsonRecord[])[slot.at];
-	const wrapper: JsonRecord = { id: containerId, type: axis, children: [target, block] };
+const wrapper: JsonRecord = { id: containerId, type: axis, children: before ? [block, target] : [target, block] };
 	if (target.size !== undefined) {
 		wrapper.size = target.size;
 		delete target.size;
@@ -282,6 +282,75 @@ export function removeSpace(doc: JsonRecord, space: JsonRecord): string[] {
 		doc.spaces = spaces;
 	}
 	return tabsOf(space).flatMap((tab) => terminalsOf(tab.root));
+}
+
+/** The last pane of a tab in tree order: where a terminal moved into the tab lands, beside it. */
+export function lastPaneOf(root: unknown): JsonRecord | null {
+	const panes = panesOf(root);
+	return panes.length > 0 ? panes[panes.length - 1] : null;
+}
+
+function panesOf(node: unknown, out: JsonRecord[] = []): JsonRecord[] {
+	if (isRecord(node)) {
+		const children = childrenOf(node);
+		if (children) {
+			for (const child of children) {
+				panesOf(child, out);
+			}
+		} else if (isPane(node)) {
+			out.push(node);
+		}
+	}
+	return out;
+}
+
+/** Exchanges the terminals of two panes, their places and sizes staying; false when either shows no terminal. */
+export function swapPanes(doc: JsonRecord, paneId: string, otherPaneId: string): boolean {
+	const one = findPane(doc, paneId);
+	const other = findPane(doc, otherPaneId);
+	if (!one || !other || one.node === other.node) {
+		return false;
+	}
+	const a = terminalOf(one.node);
+	const b = terminalOf(other.node);
+	if (a === null || b === null) {
+		return false;
+	}
+	(one.node.content as JsonRecord).terminal = b;
+	(other.node.content as JsonRecord).terminal = a;
+	return true;
+}
+
+/** Moves the tab within its space: in front of `beforeTabId`, or to the end when null; nothing when it is not there or already in front of itself. */
+export function moveTab(space: JsonRecord, tabId: string, beforeTabId: string | null): void {
+	if (beforeTabId === tabId) {
+		return;
+	}
+	const tabs = tabsOf(space);
+	const from = tabs.findIndex((tab) => tab.id === tabId);
+	if (from < 0) {
+		return;
+	}
+	const [moved] = tabs.splice(from, 1);
+	const to = beforeTabId === null ? -1 : tabs.findIndex((tab) => tab.id === beforeTabId);
+	tabs.splice(to < 0 ? tabs.length : to, 0, moved);
+	space.tabs = tabs;
+}
+
+/** Moves the space within its machine: in front of `beforeSpaceId`, or to the end when null; nothing when it is not there or already in front of itself. */
+export function moveSpace(doc: JsonRecord, spaceId: string, beforeSpaceId: string | null): void {
+	if (beforeSpaceId === spaceId) {
+		return;
+	}
+	const spaces = spacesOf(doc);
+	const from = spaces.findIndex((space) => space.id === spaceId);
+	if (from < 0) {
+		return;
+	}
+	const [moved] = spaces.splice(from, 1);
+	const to = beforeSpaceId === null ? -1 : spaces.findIndex((space) => space.id === beforeSpaceId);
+	spaces.splice(to < 0 ? spaces.length : to, 0, moved);
+	doc.spaces = spaces;
 }
 
 export function removeNode(root: unknown, id: string): boolean {

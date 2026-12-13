@@ -7,11 +7,12 @@ import { TerminalManager } from '../../terminal/manager';
 import { TerminalNotifier } from '../../terminal/notifier';
 import { HcWatcher } from '../../hc/watch';
 import { HcConnection } from '../../hc/connection';
-import { findSpace, spacesOf, tabsOf, terminalsOf } from '../../hc/document';
+import { findPaneOfTerminal, findSpace, spacesOf, tabsOf, terminalsOf } from '../../hc/document';
 import { LayoutEditor, type Place } from '../../hc/editor';
 import { tabName } from '../../hc/names';
 import { isRecord, SEEN_LABEL, statusDot, WHERE_LABEL, type Dot, type JsonRecord, type Terminal } from '../../hc/types';
 import { SidebarActions } from '../../view/actions';
+import type { ViewState } from '../../view/protocol';
 import { HcInstaller } from '../../view/installer';
 import { HcMachines } from '../../view/machines';
 import { Agents, sleep, Toasts, until, WindowFocus, type Report } from './harness';
@@ -663,6 +664,159 @@ suite('herdr-core sidebar', () => {
 				HcConnection.prototype.openStream = open;
 				fresh.dispose();
 			}
+		});
+	});
+
+	suite('moving a terminal', () => {
+		const FOLDER = tmpdir();
+		type PickOne = (items: readonly unknown[], options?: vscode.QuickPickOptions) => Thenable<unknown | undefined>;
+		const window = vscode.window as unknown as { showQuickPick: PickOne };
+		let pick: PickOne;
+		/** What the quick pick is made to answer, as the item it chooses. */
+		let answer: unknown;
+		/** The titles of the quick picks that were asked. */
+		const asked: string[] = [];
+		let watcher: HcWatcher;
+		let editor: LayoutEditor;
+		let actions: SidebarActions;
+		let spaceId = '';
+		let loose = '';
+		const doc = (): JsonRecord | null => {
+			const read = watcher.layoutDocs.get('');
+			return isRecord(read) ? read : null;
+		};
+		const space = (): JsonRecord | null => (doc() ? findSpace(doc() as JsonRecord, spaceId) : null);
+		const tabs = (): JsonRecord[] => (space() ? tabsOf(space() as JsonRecord) : []);
+		const panesOf = (tab: JsonRecord): string[] => terminalsOf(tab.root);
+		const paneOf = (terminal: string): string => {
+			const found = doc() ? findPaneOfTerminal(doc() as JsonRecord, terminal) : null;
+			return found && typeof found.node.id === 'string' ? found.node.id : '';
+		};
+		const labelsOf = (address: string): Record<string, string> => watcher.store.get(address)?.labels ?? {};
+
+		suiteSetup(async function () {
+			this.timeout(60000);
+			pick = window.showQuickPick;
+			window.showQuickPick = (_items, options) => {
+				asked.push(options?.title ?? '');
+				return Promise.resolve(answer);
+			};
+			watcher = new HcWatcher(() => {});
+			editor = new LayoutEditor(watcher, () => terminalDisplay({ fg: null, bg: null, cursor: null }), () => {});
+			// What the sidebar last drew, as the quick pick reads it: this space with its tabs, whatever else the suites made.
+			const shown = (): ViewState => ({
+				connection: { state: 'ready', detail: '' },
+				scope: '',
+				reduceMotion: 'auto',
+				machines: [
+					{ machine: null, title: 'This computer', state: 'connected', why: null, related: true, spaces: [{ key: spaceId, spaceId, title: 'moves', related: true, tabs: tabs().map((tab, index) => ({ key: String(tab.id), spaceId, tabId: String(tab.id), title: tabName(tab, [], index), panes: [], rows: [] })) }], rows: [] },
+				],
+			});
+			actions = new SidebarActions(editor, watcher.layoutDocs, shown, new HcInstaller(() => {}, () => {}), new HcMachines(watcher));
+			watcher.start();
+			await until(() => watcher.state.kind === 'ready', 'the core');
+			await editor.createSpace({ machine: null, name: 'moves', folder: FOLDER });
+			const made = spacesOf(watcher.layoutDocs.get('')).find((candidate) => candidate.name === 'moves');
+			assert.ok(made, 'the space to be made');
+			spaceId = String(made.id);
+			await editor.createTab({ machine: null, spaceId }, 'first');
+			await editor.createTab({ machine: null, spaceId }, 'second');
+			loose = await editor.createLoose({ machine: null, folder: FOLDER });
+		});
+
+		suiteTeardown(() => {
+			window.showQuickPick = pick;
+			watcher.dispose();
+		});
+
+		test('a terminal of no tab starts as `hc run` starts one: no labels, no keep, no pane', async () => {
+			const told = toasts.shown.length;
+			const before = watcher.store.all().map((t) => t.address);
+			const tabsBefore = tabs().length;
+			await actions.run({ type: 'newLooseTerminal', machine: null, spaceId });
+			assert.deepEqual(toasts.shown.slice(told), []);
+			// The core is shared with the other suites: the new one is told apart by its address, not by its shape.
+			const made = watcher.store.all().filter((t) => !before.includes(t.address));
+			assert.equal(made.length, 1, 'another terminal was made');
+			const fresh = made[0];
+			assert.equal(fresh.labels['herdr.space'], undefined);
+			assert.equal(fresh.labels['herdr.tab'], undefined);
+			assert.notEqual(fresh.keep, true, 'not kept: nothing brings it back once it is lost');
+			assert.notEqual(watcher.store.get(loose)?.keep, true);
+			assert.equal(tabs().length, tabsBefore, 'no pane was made for it');
+			loose = fresh.address;
+		});
+
+		test('moves into a new tab of the space: the pane is in the document, then the labels are on the terminal', async () => {
+			const tabsBefore = tabs().length;
+			await actions.run({ type: 'moveToNewTab', address: loose, machine: null, spaceId });
+			assert.equal(tabs().length, tabsBefore + 1, 'a new tab at the end of the space');
+			assert.deepEqual(panesOf(tabs()[tabs().length - 1]), [loose]);
+			await until(() => labelsOf(loose)['herdr.space'] === spaceId, 'the space label');
+			assert.equal(labelsOf(loose)['herdr.tab'], String(tabs()[tabs().length - 1].id));
+			assert.equal(watcher.store.get(loose)?.keep, true, 'kept, as the pane of a tab');
+			await until(() => labelsOf(loose).where === `moves / ${tabs().length}`, 'told where it is');
+		});
+
+		test('moves out of the tab again: labels and keep go, then the pane, and the empty tab goes with it', async () => {
+			const tabsBefore = tabs().length;
+			await actions.run({ type: 'moveOutOfTab', address: loose });
+			assert.deepEqual([labelsOf(loose)['herdr.space'], labelsOf(loose)['herdr.tab'], labelsOf(loose).where], [undefined, undefined, undefined]);
+			assert.equal(watcher.store.get(loose)?.keep, false);
+			assert.equal(tabs().length, tabsBefore - 1, 'the tab that held only it is gone');
+			assert.equal(panesOf(tabs()[0]).includes(loose), false);
+		});
+
+		test('moves into a named tab beside its last pane, and swaps places with the pane next to it', async () => {
+			await actions.run({ type: 'moveToTab', address: loose, place: { machine: null, spaceId, tabId: String(tabs()[0].id) } });
+			const first = tabs()[0];
+			const other = panesOf(first).find((address) => address !== loose) ?? '';
+			assert.equal(panesOf(first).length, 2, 'the tab is split');
+			assert.equal(panesOf(first)[1], loose, 'the moved one beside the last pane, to its right');
+			await until(() => labelsOf(loose)['herdr.tab'] === String(first.id), 'the tab label');
+			await actions.run({ type: 'swapWithPane', address: loose, place: { machine: null, spaceId, tabId: String(first.id) }, paneId: paneOf(other) });
+			assert.deepEqual(panesOf(tabs()[0]), [loose, other], 'the panes stayed, the terminals exchanged');
+			assert.equal(labelsOf(other)['herdr.tab'], String(tabs()[0].id), 'both keep the tab');
+		});
+
+		test('moves beside a pane to the left of it', async () => {
+			const first = tabs()[0];
+			const other = panesOf(first).find((address) => address !== loose) ?? '';
+			await actions.run({ type: 'moveToPane', address: loose, place: { machine: null, spaceId, tabId: String(first.id) }, paneId: paneOf(other), direction: 'left' });
+			assert.deepEqual(panesOf(tabs()[0]), [loose, other], 'in front of the pane it was dropped beside');
+		});
+
+		test('a tab moves within its space', async () => {
+			const second = String(tabs()[1].id);
+			const told = toasts.shown.length;
+			await actions.run({ type: 'moveTab', machine: null, spaceId, tabId: second, beforeTabId: String(tabs()[0].id) });
+			assert.equal(String(tabs()[0].id), second, 'second is now first');
+			assert.deepEqual(toasts.shown.slice(told), [], 'the numbering of the unnamed is told by the where label, as the new tab test shows');
+		});
+
+		test('a space moves within its machine', async () => {
+			await editor.createSpace({ machine: null, name: 'zzz', folder: FOLDER });
+			const read = watcher.layoutDocs.get('');
+			const zzz = spacesOf(isRecord(read) ? read : {}).find((candidate) => candidate.name === 'zzz');
+			assert.ok(zzz, 'the other space to be made');
+			// Other suites leave their spaces in the same document: only this pair is asserted, by where it lands.
+			const ids = () => spacesOf(doc() as JsonRecord).map((each) => String(each.id));
+			await actions.run({ type: 'moveSpace', machine: null, spaceId: String(zzz.id), beforeSpaceId: spaceId });
+			assert.ok(ids().indexOf(String(zzz.id)) < ids().indexOf(spaceId), 'zzz is now in front of moves');
+		});
+
+		test('the way without a mouse asks for the space and then the tab', async () => {
+			const first = String(tabs()[0].id);
+			const spaceItem = { label: 'moves', description: '', spaceId, tabs: [{ label: 'first', tabId: first }] };
+			answer = spaceItem;
+			const tabItem = { label: 'first', tabId: first };
+			window.showQuickPick = (_items, options) => {
+				asked.push(options?.title ?? '');
+				return Promise.resolve(asked.length === 1 ? spaceItem : tabItem);
+			};
+			await actions.run({ type: 'pickTabToMoveTo', address: loose });
+			assert.deepEqual(asked.slice(-2), ['Move the terminal into which space?', 'Move the terminal into which tab of "moves"?']);
+			await until(() => labelsOf(loose)['herdr.tab'] === first, 'moved into the chosen tab');
 		});
 	});
 

@@ -516,6 +516,26 @@ button.pane:focus-visible {
 	color: var(--vscode-textLink-foreground);
 }
 
+/* Where a drag would land: the half of a pane a dropped terminal splits off, the pane or row it joins or swaps with, or the row of a tab or a space. */
+.drop {
+	position: fixed;
+	z-index: 5;
+	border: 1px solid var(--vscode-focusBorder);
+	border-radius: 3px;
+	background: var(--vscode-editorGroup-dropBackground, rgba(128, 128, 128, 0.3));
+	pointer-events: none;
+}
+
+/* Where a dragged tab or space would be inserted: a line between two rows. */
+.drop-line {
+	position: fixed;
+	z-index: 5;
+	height: 2px;
+	border-radius: 1px;
+	background: var(--vscode-focusBorder);
+	pointer-events: none;
+}
+
 /* What right-clicking a terminal offers, drawn where the pointer is. */
 .menu {
 	position: fixed;

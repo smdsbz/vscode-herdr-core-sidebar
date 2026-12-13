@@ -3,7 +3,7 @@ import { terminalsOf } from '../hc/document';
 import { layoutTab, type Rect, type TabLayout } from '../hc/layout';
 import { reportOf, spaceName, tabName, terminalName } from '../hc/names';
 import { folderName, isInside, type PathCase } from '../hc/paths';
-import { SPACE_LABEL, TAB_LABEL, WHERE_LABEL, agentOf, currentFolder, isRecord, machineOf, seenTurn, statusDot, statusWord, type JsonRecord, type MachineInfo, type Terminal } from '../hc/types';
+import { WHERE_LABEL, agentOf, currentFolder, isRecord, machineOf, seenTurn, statusDot, statusWord, type JsonRecord, type MachineInfo, type Terminal } from '../hc/types';
 import type { Guide, ItemView, MachineView, PaneView, SpaceView, TabView } from './protocol';
 
 export interface ScopeFolder {
@@ -167,7 +167,7 @@ const item = (address: string): Described => describe(address, all.get(address),
 			}
 			const panes: PaneView[] = entry.panes.map((pane) =>
 				pane.address === null
-? { address: null, paneId: pane.id, ...pane.rect, label: pane.kind, sub: '', dot: 'none', base: 'terminal', tooltip: `a ${pane.kind} pane`, open: false }
+? { address: null, paneId: pane.id, ...pane.rect, label: pane.kind, sub: '', dot: 'none', base: 'terminal', live: false, tooltip: `a ${pane.kind} pane`, open: false }
 					: { address: pane.address, paneId: pane.id, ...pane.rect, ...item(pane.address) },
 			);
 			// Only a split shows where its terminals sit: a tab with one pane on screen is lines, that terminal first.
@@ -204,33 +204,8 @@ const tab: TabView = {
 		}
 
 		const rest = live.filter((t) => machineOf(t.address) === machine && !placed.has(t.address));
-		// Terminals that say which tab they are in, though no layout says where, stay together and come first.
-		const clusters = new Map<string, Terminal[]>();
-		const clusterOf = new Map<string, string>();
-		for (const t of rest) {
-			if (t.labels[TAB_LABEL]) {
-				const key = `${t.labels[SPACE_LABEL] ?? ''}\u0000${t.labels[TAB_LABEL]}`;
-				clusterOf.set(t.address, key);
-				const list = clusters.get(key) ?? [];
-				list.push(t);
-				clusters.set(key, list);
-			}
-		}
-		for (let grew = true; grew; ) {
-			grew = false;
-			for (const t of rest) {
-				if (!t.parent || clusterOf.has(t.address)) {
-					continue;
-				}
-				const key = clusterOf.get(qualify(t.parent, machine) ?? '');
-				if (key) {
-					clusterOf.set(t.address, key);
-					clusters.get(key)!.push(t);
-					grew = true;
-				}
-			}
-		}
-		const rows = [...[...clusters.values()].flat(), ...rest.filter((t) => !clusterOf.has(t.address))].map((t) => ({ address: t.address, paneId: null, tree: [], ...item(t.address) }));
+		// Nobody sorts these by hand: the newest first, whatever a drag did with where the terminals live.
+		const rows = [...rest].sort((a, b) => b.created_ms - a.created_ms).map((t) => ({ address: t.address, paneId: null, tree: [], inTab: false, ...item(t.address) }));
 
 		views.push({
 			machine,
@@ -265,6 +240,9 @@ interface TabLine {
 	address: string;
 	paneId: string | null;
 	tree: Guide[];
+
+/** Whether the tab holds it — its own line or one stacked behind a pane — so the menu can take it out. A helper’s line is not: it follows its parent. */
+inTab: boolean;
 }
 
 /**
@@ -288,12 +266,12 @@ function tabLines(
 		const kids = started.get(parent) ?? [];
 		kids.forEach((kid, at) => {
 			const last = at === kids.length - 1;
-			lines.push({ address: kid.address, paneId: null, tree: [...lead, last ? 'end' : 'branch'] });
+lines.push({ address: kid.address, paneId: null, tree: [...lead, last ? 'end' : 'branch'], inTab: false });
 			hang(kid.address, [...lead, last ? 'none' : 'stem']);
 		});
 	};
 	for (const line of own) {
-		lines.push({ ...line, tree: ['stem'] });
+lines.push({ ...line, tree: ['stem'], inTab: true });
 		hang(line.address, ['stem']);
 	}
 	const roots = helpers
@@ -301,7 +279,7 @@ function tabLines(
 		.sort((a, b) => boxes.indexOf(starterOf(a)) - boxes.indexOf(starterOf(b)) || a.created_ms - b.created_ms);
 	roots.forEach((root, at) => {
 		const last = at === roots.length - 1;
-		lines.push({ address: root.address, paneId: null, tree: [last ? 'end' : 'branch'] });
+lines.push({ address: root.address, paneId: null, tree: [last ? 'end' : 'branch'], inTab: false });
 		hang(root.address, [last ? 'none' : 'stem']);
 	});
 	return lines;
@@ -332,7 +310,7 @@ function describe(address: string, t: Terminal | undefined, home: string, open: 
 		sub = label !== folder ? folder : agent !== label ? agent : '';
 		row = lineTitle(folder, text(t.name) || reportOf(t) || agent || address);
 	}
-return { label, sub, row, dot: statusDot(t, t ? seen(t) : null), base: baseOf(t, agents), tooltip: tooltip(address, t), open };
+return { label, sub, row, dot: statusDot(t, t ? seen(t) : null), base: baseOf(t, agents), live: t?.state === 'live', tooltip: tooltip(address, t), open };
 }
 
 /** "folder / name", as herdr-app's titles read "space / tab"; a name that repeats the folder stands alone. */

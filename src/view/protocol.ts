@@ -17,6 +17,9 @@ export interface ItemView {
 base: Base;
 	/** Already open as a VS Code terminal. */
 	open: boolean;
+
+/** Live, so a drag can move it into a tab; a finished one stays where it is. */
+live: boolean;
 }
 
 export interface PaneView extends ItemView {
@@ -45,6 +48,9 @@ export interface RowView extends ItemView {
 	paneId: string | null;
 	/** The tree lines in front of the line, one per level from its tab down to it: a helper sits a level under the terminal that started it. None under a machine. */
 	tree: Guide[];
+
+/** In a tab of the terminal’s own — a pane, or stacked behind one — so the menu can take it out. A helper follows the terminal that started it, so it cannot. */
+inTab: boolean;
 }
 
 /** A tab of a space on a machine: where a change is made. The machine is null for this one. */
@@ -129,4 +135,16 @@ export type FromWebviewMessage =
 	/** Adds a machine by the address ssh reaches it at; the sidebar asks for it. */
 	| { type: 'addMachine' }
 	/** The terminal where hc asks the person to log in to that machine. */
-	| { type: 'loginMachine'; machine: string };
+| { type: 'loginMachine'; machine: string }
+	| { type: 'newLooseTerminal'; machine: string | null; spaceId: string | null }
+	| { type: 'moveToPane'; address: string; place: Place; paneId: string; direction: 'left' | 'right' | 'up' | 'down' }
+	| { type: 'swapWithPane'; address: string; place: Place; paneId: string }
+	| { type: 'moveToTab'; address: string; place: Place }
+	| { type: 'moveToNewTab'; address: string; machine: string | null; spaceId: string }
+	| { type: 'moveOutOfTab'; address: string }
+	/** Asks for the tab to move the terminal into: the way without a mouse. */
+	| { type: 'pickTabToMoveTo'; address: string }
+	/** Moves the tab in front of `beforeTabId`, or to the end of its space when null. */
+	| { type: 'moveTab'; machine: string | null; spaceId: string; tabId: string; beforeTabId: string | null }
+	/** Moves the space in front of `beforeSpaceId`, or to the end of its machine when null. */
+	| { type: 'moveSpace'; machine: string | null; spaceId: string; beforeSpaceId: string | null };

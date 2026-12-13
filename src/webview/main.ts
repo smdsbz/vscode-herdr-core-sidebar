@@ -17,7 +17,11 @@ const list = el('div', 'machines');
 const notice = el('div', 'notice');
 const menu = el('div', 'menu');
 menu.hidden = true;
-root.append(summary, list, notice, menu);
+const dropArea = el('div', 'drop');
+dropArea.hidden = true;
+const dropLine = el('div', 'drop-line');
+dropLine.hidden = true;
+root.append(summary, list, notice, menu, dropArea, dropLine);
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
 	const node = document.createElement(tag);
@@ -98,15 +102,16 @@ function levelPart(glyph: Glyph): Part {
 }
 
 /** The left of a row that folds, up to its actions: the icon of its level, which gives way to the folding arrow while the pointer is over the row, then the title and what follows it. A click folds or unfolds. */
-function togglePart(key: string, glyph: Glyph, title: string, folded: boolean, ...more: readonly Part[]): Part {
+function togglePart(key: string, glyph: Glyph, title: string, folded: boolean, more: readonly Part[] = [], drag = false): Part {
 	return {
 		key: 'toggle',
 		tag: 'button',
 		className: 'toggle',
-		signature: String(folded),
+signature: JSON.stringify([folded, drag]),
 		set: (node) => {
 			node.setAttribute('aria-expanded', String(!folded));
 			node.dataset.fold = key;
+			node.draggable = drag;
 		},
 		children: () => [{ key: 'mark', tag: 'span', className: 'mark', children: () => [levelPart(glyph), chevronPart()] }, textPart('title', 'title', title), ...more],
 	};
@@ -162,6 +167,10 @@ function isFolded(key: string, related: boolean): boolean {
 
 function render(state: ViewState): void {
 	last = state;
+	if (drag) {
+		held = state;
+		return;
+	}
 	document.body.classList.toggle('reduce-motion', state.reduceMotion === 'on');
 	document.body.classList.toggle('force-motion', state.reduceMotion === 'off');
 	const line = (text: string, className?: string) => el('div', className, text);
@@ -247,7 +256,7 @@ function machinePart(machine: MachineView): Part {
 					node.title = machine.why ?? '';
 				},
 				children: () => [
-					...(foldable ? [togglePart(key, glyph, machine.title, folded, ...stateText)] : [levelPart(glyph), textPart('title', 'title', machine.title), ...stateText]),
+...(foldable ? [togglePart(key, glyph, machine.title, folded, stateText)] : [levelPart(glyph), textPart('title', 'title', machine.title), ...stateText]),
 					...(reachable ? [actionPart('New Space', 'new-folder', { type: 'newSpace', machine: machine.machine })] : []),
 					...(away ? [actionPart('Log in in a terminal', 'log-in', { type: 'loginMachine', machine: machine.machine ?? '' })] : []),
 				],
@@ -286,7 +295,7 @@ function spacePart(machine: MachineView, space: SpaceView): Part {
 				tag: 'div',
 				className: 'space-head',
 				children: () => [
-					togglePart(space.key, 'folder-opened', space.title, folded),
+togglePart(space.key, 'folder-opened', space.title, folded, [], true),
 					...(place
 						? [
 								actionPart('New Tab', 'empty-window', { type: 'newTab', place }),
@@ -318,6 +327,9 @@ function tabPart(machine: MachineView, space: SpaceView, tab: TabView): Part {
 				key: 'head',
 				tag: 'div',
 				className: 'tab-head',
+			set: (node) => {
+				node.draggable = true;
+			},
 				children: () => [
 					levelPart('layout'),
 					textPart('title', 'title', tab.title),
@@ -448,7 +460,7 @@ function panePart(pane: PaneView, at: number): Part {
 		key: `${pane.paneId ?? at}:${pane.address === null ? 'other' : 'terminal'}`,
 		tag: pane.address === null ? 'div' : 'button',
 		className: 'pane',
-		signature: JSON.stringify([pane.x, pane.y, pane.w, pane.h, pane.address, pane.paneId, pane.tooltip, pane.open]),
+signature: JSON.stringify([pane.x, pane.y, pane.w, pane.h, pane.address, pane.paneId, pane.tooltip, pane.open, pane.live]),
 		set: (node) => {
 			node.style.left = pct(pane.x);
 			node.style.top = pct(pane.y);
@@ -462,6 +474,7 @@ function panePart(pane: PaneView, at: number): Part {
 				node.dataset.pane = pane.paneId;
 			}
 			node.classList.toggle('open', pane.open);
+			node.draggable = pane.live;
 		},
 		children: () => [
 { key: 'head', tag: 'span', className: 'head', children: () => [...(pane.address === null ? [] : [statusPart(pane)]), textPart('label', 'label', pane.label)] },
@@ -500,7 +513,7 @@ function rowPart(row: RowView): Part {
 		key: row.address,
 		tag: 'button',
 		className: 'row',
-		signature: JSON.stringify([row.tooltip, row.open, row.paneId]),
+signature: JSON.stringify([row.tooltip, row.open, row.paneId, row.live, row.inTab]),
 		set: (node) => {
 			node.title = row.tooltip;
 			node.dataset.address = row.address;
@@ -508,10 +521,266 @@ function rowPart(row: RowView): Part {
 				node.dataset.pane = row.paneId;
 			}
 			node.classList.toggle('open', row.open);
+			node.classList.toggle('in-tab', row.inTab);
+			node.draggable = row.live;
 		},
 children: () => [...(row.tree.length > 0 ? [treePart(row.tree)] : []), statusPart(row), textPart('title', 'title', row.row)],
 	};
 }
+
+/** A drag that reorders: a tab among the tabs of its space, or a space among the spaces of its machine. */
+type OrderedDrag = { kind: 'tab'; machine: string | null; spaceId: string; tabId: string } | { kind: 'space'; machine: string | null; spaceId: string };
+
+/** What is being dragged: a terminal, the row of a tab, or the row of a space. The machine is null for this one. */
+type Drag = { kind: 'terminal'; address: string; machine: string | null; tabId: string | null; paneId: string | null } | OrderedDrag;
+
+let drag: Drag | null = null;
+/** The state that arrived while a drag was on: the list stays as it was drawn, and this is drawn once the drag ends. */
+let held: ViewState | null = null;
+
+/** `machine/t7` → `machine`; `t7` → null (this machine). */
+const machineOfAddress = (address: string): string | null => {
+	const at = address.indexOf('/');
+	return at < 0 ? null : address.slice(0, at);
+};
+
+/** The machine a row of the list belongs to; null for this one. */
+const machineNear = (node: Element | null): string | null => {
+	const machine = node?.closest<HTMLElement>('.machine')?.dataset.machine;
+	return machine === undefined || machine === '' ? null : machine;
+};
+
+/** Where in a box a point sits: one of the four edges, or the middle. */
+function zoneOf(rect: DOMRect, x: number, y: number): 'left' | 'right' | 'up' | 'down' | 'middle' {
+	const across = (x - rect.left) / rect.width;
+	const down = (y - rect.top) / rect.height;
+	if (across < 0.25) {
+		return 'left';
+	}
+	if (across > 0.75) {
+		return 'right';
+	}
+	if (down < 0.25) {
+		return 'up';
+	}
+	if (down > 0.75) {
+		return 'down';
+	}
+	return 'middle';
+}
+
+/** Where a drag can land: the box the overlay is drawn in — a line at an insertion boundary instead, when the drag reorders — and what the drop asks for. */
+interface Drop {
+	line: boolean;
+	left: number;
+	top: number;
+	width: number;
+	height: number;
+	message: FromWebviewMessage;
+}
+
+const ofBox = (rect: DOMRect) => ({ left: rect.left, top: rect.top, width: rect.width, height: rect.height });
+
+/** The half of a box that a split takes: the edge the pointer is at. */
+function halfOf(rect: DOMRect, zone: 'left' | 'right' | 'up' | 'down'): { left: number; top: number; width: number; height: number } {
+	const side = zone === 'left' || zone === 'right';
+	const first = zone === 'left' || zone === 'up';
+	return {
+		left: side && !first ? rect.left + rect.width / 2 : rect.left,
+		top: !side && !first ? rect.top + rect.height / 2 : rect.top,
+		width: side ? rect.width / 2 : rect.width,
+		height: side ? rect.height : rect.height / 2,
+	};
+}
+
+/**
+ * Where the point is dropped, as the drags of VS Code’s editor area read it: a terminal dragged onto a
+ * pane splits it at the edge the pointer is at, or in the middle swaps the two when both are panes of that
+ * tab; onto the row of a tab it joins that tab beside its last pane; onto the row of a space it becomes a
+ * new tab of that space. A tab is dropped between the rows of its own space, a space between the rows of
+ * its machine. Terminals stay on their own machine; a helper line, a machine row and anything folded say no.
+ */
+function dropAt(event: DragEvent): Drop | null {
+	const target = event.target instanceof Element ? event.target : null;
+	if (!drag) {
+		return null;
+	}
+	if (drag.kind === 'terminal') {
+		const pane = target?.closest<HTMLElement>('.pane[data-address]');
+		const line = pane ? null : target?.closest<HTMLElement>('.row[data-address]');
+		const paneId = pane?.dataset.pane ?? line?.dataset.pane ?? '';
+		const tab = (pane ?? line)?.closest<HTMLElement>('.tab');
+		if (paneId && paneId !== drag.paneId && tab?.dataset.tab && tab.dataset.space && (tab.dataset.machine || null) === drag.machine) {
+			const rect = (pane ?? line)?.getBoundingClientRect();
+			if (!rect) {
+				return null;
+			}
+			const zone = zoneOf(rect, event.clientX, event.clientY);
+			const place: Place = { machine: drag.machine, spaceId: tab.dataset.space, tabId: tab.dataset.tab };
+			if (zone === 'middle') {
+				// The middle of a pane swaps it with the dragged terminal, when both are panes of that tab.
+				if (drag.paneId === null || drag.tabId !== tab.dataset.tab) {
+					return null;
+				}
+				return { line: false, ...ofBox(rect), message: { type: 'swapWithPane', address: drag.address, place, paneId } };
+			}
+			return { line: false, ...halfOf(rect, zone), message: { type: 'moveToPane', address: drag.address, place, paneId, direction: zone } };
+		}
+		const head = target?.closest<HTMLElement>('.tab-head');
+		const headTab = head?.closest<HTMLElement>('.tab');
+		if (head && headTab?.dataset.tab && headTab.dataset.space && (headTab.dataset.machine || null) === drag.machine) {
+			return { line: false, ...ofBox(head.getBoundingClientRect()), message: { type: 'moveToTab', address: drag.address, place: { machine: drag.machine, spaceId: headTab.dataset.space, tabId: headTab.dataset.tab } } };
+		}
+		const spaceHead = target?.closest<HTMLElement>('.space-head');
+		const space = spaceHead?.closest<HTMLElement>('.space');
+		if (spaceHead && space?.dataset.space && machineNear(space) === drag.machine) {
+			return { line: false, ...ofBox(spaceHead.getBoundingClientRect()), message: { type: 'moveToNewTab', address: drag.address, machine: drag.machine, spaceId: space.dataset.space } };
+		}
+		return null;
+	}
+	if (drag.kind === 'tab') {
+		const space = target?.closest<HTMLElement>('.tab')?.closest<HTMLElement>('.space') ?? null;
+		if (!space?.dataset.space || space.dataset.space !== drag.spaceId || machineNear(space) !== drag.machine) {
+			return null;
+		}
+		return insertionOf(event, drag, space);
+	}
+	const machine = target?.closest<HTMLElement>('.space')?.closest<HTMLElement>('.machine') ?? null;
+	if (!machine || machineNear(machine) !== drag.machine) {
+		return null;
+	}
+	return insertionOf(event, drag, machine);
+}
+
+/** The drop that puts the dragged tab or space between two rows of its own list: a line at the boundary the pointer names. */
+function insertionOf(event: DragEvent, drag: OrderedDrag, container: HTMLElement): Drop | null {
+	const kind = drag.kind;
+	const rows = Array.from(container.querySelectorAll<HTMLElement>(`:scope > .${kind}s > .${kind}`), (row) => row.querySelector<HTMLElement>(`:scope > .${kind}-head`));
+	let boundary: DOMRect | null = null;
+	let beforeId: string | null = null;
+	for (const head of rows) {
+		if (!head) {
+			continue;
+		}
+		const rect = head.getBoundingClientRect();
+		if (event.clientY < rect.top + rect.height / 2) {
+			beforeId = head.closest<HTMLElement>(`.${kind}`)?.dataset[kind] ?? null;
+			boundary = rect;
+			break;
+		}
+	}
+	if (beforeId === null) {
+		const last = rows.filter((row): row is HTMLElement => row !== null).pop();
+		boundary = last?.getBoundingClientRect() ?? null;
+	}
+	if (!boundary) {
+		return null;
+	}
+	return {
+		line: true,
+		left: boundary.left + 24,
+		top: beforeId === null ? boundary.bottom : boundary.top - 1,
+		width: Math.max(0, boundary.width - 24),
+		height: 2,
+		message:
+			kind === 'tab'
+				? { type: 'moveTab', machine: drag.machine, spaceId: drag.spaceId, tabId: drag.tabId, beforeTabId: beforeId }
+				: { type: 'moveSpace', machine: drag.machine, spaceId: drag.spaceId, beforeSpaceId: beforeId },
+	};
+}
+
+/** Puts the overlay where the drag would land. */
+function showDrop(d: Drop): void {
+	const node = d.line ? dropLine : dropArea;
+	(d.line ? dropArea : dropLine).hidden = true;
+	node.hidden = false;
+	node.style.left = `${d.left}px`;
+	node.style.top = `${d.top}px`;
+	node.style.width = `${d.width}px`;
+	node.style.height = `${d.height}px`;
+}
+
+function hideDrop(): void {
+	dropArea.hidden = true;
+	dropLine.hidden = true;
+}
+
+list.addEventListener('dragstart', (event) => {
+	const target = event.target instanceof Element ? event.target : null;
+	if (target?.closest('.act')) {
+		// The buttons at the right of a row are its actions, not its handle.
+		event.preventDefault();
+		return;
+	}
+	const pane = target?.closest<HTMLElement>('.pane[data-address]');
+	const row = pane ? null : target?.closest<HTMLElement>('.row[data-address]');
+	const tab = target?.closest<HTMLElement>('.tab');
+	const space = target?.closest<HTMLElement>('.space');
+	if (pane ?? row) {
+		const address = (pane ?? row)?.dataset.address ?? '';
+		drag = { kind: 'terminal', address, machine: machineOfAddress(address), tabId: tab?.dataset.tab ?? null, paneId: (pane ?? row)?.dataset.pane ?? null };
+	} else if (target?.closest('.tab-head') && tab?.dataset.tab && tab.dataset.space) {
+		drag = { kind: 'tab', machine: tab.dataset.machine || null, spaceId: tab.dataset.space, tabId: tab.dataset.tab };
+	} else if (target?.closest('.space-head') && space?.dataset.space) {
+		drag = { kind: 'space', machine: machineNear(space), spaceId: space.dataset.space };
+	} else {
+		event.preventDefault();
+		return;
+	}
+	event.dataTransfer?.setData('text/plain', '');
+	if (event.dataTransfer) {
+		event.dataTransfer.effectAllowed = 'move';
+	}
+});
+
+// `dragenter` too: in a webview the browser reports the drag entering each element far more often than it
+// reports `dragover`, and the overlay is to follow the pointer either way. Cancelling either says the drop is allowed.
+const over = (event: DragEvent) => {
+	if (!drag) {
+		return;
+	}
+	const d = dropAt(event);
+	if (!d) {
+		hideDrop();
+		return;
+	}
+	event.preventDefault();
+	if (event.dataTransfer) {
+		event.dataTransfer.dropEffect = 'move';
+	}
+	showDrop(d);
+};
+list.addEventListener('dragover', over);
+list.addEventListener('dragenter', over);
+
+list.addEventListener('drop', (event) => {
+	if (!drag) {
+		return;
+	}
+	const d = dropAt(event);
+	if (d) {
+		event.preventDefault();
+		post(d.message);
+	}
+});
+
+list.addEventListener('dragleave', (event) => {
+	const into = event.relatedTarget;
+	if (!(into instanceof Node) || !list.contains(into)) {
+		hideDrop();
+	}
+});
+
+// The drag ends wherever it ends: what arrived meanwhile is drawn now.
+document.addEventListener('dragend', () => {
+	drag = null;
+	hideDrop();
+	const waiting = held;
+	held = null;
+	if (waiting) {
+		render(waiting);
+	}
+});
 
 list.addEventListener('click', (event) => {
 	const target = event.target instanceof Element ? event.target : null;
@@ -542,8 +811,10 @@ interface Entry {
 	message: FromWebviewMessage;
 }
 
-/** The terminal an open menu is about, and where on it the menu was opened. */
-let menuOn: { address: string; dx: number; dy: number } | null = null;
+const entry = (label: string, icon: Glyph, message: FromWebviewMessage): Entry => ({ label, icon, message });
+
+/** The row an open menu was opened on, and where on it the menu was opened. */
+let menuOn: { node: HTMLElement; dx: number; dy: number } | null = null;
 /** Set right after a redraw, until the browser has finished with it: a scroll meanwhile is its own, not the user's. */
 let settling = false;
 
@@ -552,32 +823,37 @@ list.addEventListener('contextmenu', (event) => {
 	const pane = hit?.closest<HTMLElement>('.pane');
 	const row = pane ? null : hit?.closest<HTMLElement>('.row');
 	const target = pane ?? row;
-	if (!target?.dataset.address) {
+	if (target?.dataset.address) {
+		event.preventDefault();
+		const address = target.dataset.address;
+		const remove: Entry = entry('Delete Terminal', 'trash', { type: 'deleteTerminal', address });
+		const tabNode = target.closest<HTMLElement>('.tab');
+		const paneId = target.dataset.pane ?? '';
+		const tabId = tabNode?.dataset.tab;
+		const spaceId = tabNode?.dataset.space;
+		// A pane can be split only when the layout says which tab of which space holds it.
+		const place: Place | null = paneId && tabId && spaceId ? { machine: tabNode?.dataset.machine || null, spaceId, tabId } : null;
+		const splits: Entry[] = place ? [entry('Split Right', 'split-horizontal', { type: 'split', place, paneId, direction: 'right' }), entry('Split Down', 'split-vertical', { type: 'split', place, paneId, direction: 'down' })] : [];
+		// Only a terminal that is open in VS Code can be detached: closing its tab asks nothing of hc, and a click on the row opens it again.
+		const detach: Entry[] = target.classList.contains('open') ? [entry('Detach', 'close', { type: 'detach', address })] : [];
+		// A live terminal can be moved into a tab; one the tab holds — a pane of its own, or stacked behind one — can be taken out. A helper follows the terminal that started it, so it can only be moved.
+		const moves: Entry[] = target.draggable ? [entry('Move to Tab…', 'arrow-right', { type: 'pickTabToMoveTo', address }), ...((pane !== null || row?.classList.contains('in-tab') === true) ? [entry('Move out of Tab', 'arrow-left', { type: 'moveOutOfTab', address })] : [])] : [];
+		openMenu(event, [...splits, ...detach, ...moves, remove], target);
 		return;
 	}
-	event.preventDefault();
-	const address = target.dataset.address;
-	const remove: Entry = { label: 'Delete Terminal', icon: 'trash', message: { type: 'deleteTerminal', address } };
-	const tabNode = target.closest<HTMLElement>('.tab');
-	const paneId = target.dataset.pane ?? '';
-	const tabId = tabNode?.dataset.tab;
-	const spaceId = tabNode?.dataset.space;
-	// A pane can be split only when the layout says which tab of which space holds it.
-	const place: Place | null = paneId && tabId && spaceId ? { machine: tabNode?.dataset.machine || null, spaceId, tabId } : null;
-	const splits: Entry[] = place
-		? [
-				{ label: 'Split Right', icon: 'split-horizontal', message: { type: 'split', place, paneId, direction: 'right' } },
-				{ label: 'Split Down', icon: 'split-vertical', message: { type: 'split', place, paneId, direction: 'down' } },
-			]
-		: [];
-	// Only a terminal that is open in VS Code can be detached: closing its tab asks nothing of hc, and a click on the row opens it again.
-	const detach: Entry[] = target.classList.contains('open') ? [{ label: 'Detach', icon: 'close', message: { type: 'detach', address } }] : [];
-	openMenu(event, [...splits, ...detach, remove], target, address);
+	// The row of a machine or of a space offers a terminal of no tab: not a common thing, so it is not a button.
+	const spaceHead = hit?.closest<HTMLElement>('.space-head');
+	const machineHead = hit?.closest<HTMLElement>('.machine-head');
+	const origin = spaceHead ?? machineHead;
+	if (origin && last?.machines.some((candidate) => candidate.machine === machineNear(origin) && candidate.state === 'connected')) {
+		event.preventDefault();
+		openMenu(event, [entry('New Loose Terminal', 'add', { type: 'newLooseTerminal', machine: machineNear(origin), spaceId: spaceHead?.closest<HTMLElement>('.space')?.dataset.space ?? null })], origin);
+	}
 });
 
-function openMenu(event: MouseEvent, entries: readonly Entry[], origin: HTMLElement, address: string): void {
+function openMenu(event: MouseEvent, entries: readonly Entry[], origin: HTMLElement): void {
 	const rect = origin.getBoundingClientRect();
-	menuOn = { address, dx: event.clientX - rect.left, dy: event.clientY - rect.top };
+	menuOn = { node: origin, dx: event.clientX - rect.left, dy: event.clientY - rect.top };
 	menu.replaceChildren(
 		...entries.map((entry) => {
 			const node = el('button', 'menu-item');
@@ -596,18 +872,13 @@ function openMenu(event: MouseEvent, entries: readonly Entry[], origin: HTMLElem
 	(menu.querySelector('.menu-item') as HTMLElement | null)?.focus();
 }
 
-/** Looked up by address, not kept as an element: a redraw makes new ones. */
-function terminalNode(address: string): HTMLElement | null {
-	return list.querySelector<HTMLElement>(`[data-address="${CSS.escape(address)}"]`);
-}
-
 /** Puts the open menu where it was opened on its terminal; ends it when that is gone or out of view. */
 function placeMenu(): void {
 	const on = menuOn;
 	if (!on) {
 		return;
 	}
-	const rect = terminalNode(on.address)?.getBoundingClientRect();
+	const rect = on.node.isConnected ? on.node.getBoundingClientRect() : null;
 	if (!rect || rect.bottom < 0 || rect.top > window.innerHeight) {
 		hideMenu();
 		return;
@@ -641,9 +912,11 @@ function closeMenu(): void {
 	if (!menuOn) {
 		return;
 	}
-	const { address } = menuOn;
+	const { node } = menuOn;
 	hideMenu();
-	terminalNode(address)?.focus();
+	if (node.isConnected) {
+		node.focus();
+	}
 }
 
 document.addEventListener('pointerdown', (event) => {

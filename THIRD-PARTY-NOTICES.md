@@ -4,7 +4,7 @@
 
 This extension includes the outlines of these glyphs of [Codicon](https://github.com/microsoft/vscode-codicons), the icon set of Visual Studio Code:
 
-`vm`, `remote-explorer`, `folder-opened`, `layout`, `new-folder`, `empty-window`, `edit`, `trash`, `split-horizontal`, `split-vertical`, `log-in`, `close`, `chevron-down`, `claude`, `openai`, `google-gemini`, `xai`, `copilot`, `chat-sparkle`, `terminal`
+`vm`, `remote-explorer`, `folder-opened`, `layout`, `new-folder`, `empty-window`, `edit`, `trash`, `split-horizontal`, `split-vertical`, `log-in`, `close`, `add`, `arrow-right`, `arrow-left`, `chevron-down`, `claude`, `openai`, `google-gemini`, `xai`, `copilot`, `chat-sparkle`, `terminal`
 
 The shapes drawn over the marks are taken from `copilot-in-progress`, `copilot-warning`, `copilot-error`, `copilot-success` and `copilot-snooze`, and the outer triangle of `warning`.
 

@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { homedir } from 'node:os';
 import { HcRpcError, type Display } from './connection';
-import { addSpace, addTab, findPane, findPaneOfTerminal, findSpace, findTab, freshId, newSpace, newTab, paneBlock, paneCount, removePane, removeSpace, removeTab, spacesOf, splitPane, tabsOf, terminalOf, terminalsOf } from './document';
+import { addSpace, addTab, findPane, findPaneOfTerminal, findSpace, findTab, freshId, lastPaneOf, moveSpace, moveTab, newSpace, newTab, paneBlock, paneCount, removePane, removeSpace, removeTab, spacesOf, splitPane, swapPanes, tabsOf, terminalOf, terminalsOf } from './document';
 import { folderName } from './paths';
 import { isRecord, LAYOUT_DOC, SPACE_LABEL, TAB_LABEL, WHERE_LABEL, currentFolder, machineOf, type JsonRecord, type Terminal } from './types';
 import type { HcWatcher } from './watch';
@@ -93,6 +93,159 @@ export class LayoutEditor {
 			void this.end([launched.address]);
 			throw error;
 		}
+	}
+
+	/** A terminal of no tab, started as `hc run` starts one: no labels and no `keep`, so nothing adopts it; both come when it moves into a tab. Says its address. */
+	async createLoose(options: { machine: string | null; folder: string }): Promise<string> {
+		const result = await this.watcher.call<{ address?: string }>('terminal.run', {
+			argv: [],
+			cwd: options.folder || null,
+			labels: { 'herdr.seen': '0' },
+			no_parent: true,
+			display: this.display(),
+			...onOf(options.machine),
+		});
+		if (!result.address) {
+			throw new Error('hc started no terminal');
+		}
+		return result.address;
+	}
+
+	/**
+	 * Moves the terminal beside the pane: its own pane, when it has one, leaves the layout, and a new pane
+	 * with the terminal takes half of the target, to its left, right, above or below. The document is
+	 * written before the labels, the order that leaves no moment in which herdr-app would adopt the
+	 * terminal into a tab of its old labels: while both are in flight it is in a pane already.
+	 */
+	async moveToPane(address: string, place: Place, paneId: string, direction: 'left' | 'right' | 'up' | 'down'): Promise<void> {
+		const machine = this.sameMachine(address, place.machine);
+		const bare = local(address, machine);
+		await this.update(machine, (doc) => {
+			this.takeOutOf(doc, bare);
+			const tab = findTab(doc, place.tabId as string)?.tab;
+			if (!tab) {
+				throw new Error('the tab is gone');
+			}
+			const along = direction === 'left' || direction === 'right' ? 'row' : 'column';
+			const before = direction === 'left' || direction === 'up';
+			if (!splitPane(tab, paneId, along, paneBlock(freshId('p'), bare), freshId('s'), before)) {
+				throw new Error('the pane to move beside is gone');
+			}
+		});
+		await this.enterTab(address, machine, place);
+	}
+
+	/** Moves the terminal into the tab, beside its last pane, as herdr-app places a terminal it adopts into a tab. */
+	async moveToTab(address: string, place: Place): Promise<void> {
+		const machine = this.sameMachine(address, place.machine);
+		const bare = local(address, machine);
+		await this.update(machine, (doc) => {
+			this.takeOutOf(doc, bare);
+			const tab = findTab(doc, place.tabId as string)?.tab;
+			if (!tab) {
+				throw new Error('the tab is gone');
+			}
+			const last = lastPaneOf(tab.root);
+			const pane = paneBlock(freshId('p'), bare);
+			if (last && typeof last.id === 'string') {
+				if (!splitPane(tab, last.id, 'row', pane, freshId('s'))) {
+					throw new Error('the tab has no pane to sit beside');
+				}
+				return;
+			}
+			tab.root = { id: typeof tab.id === 'string' && tab.id ? tab.id : freshId('s'), type: 'row', children: [pane] };
+		});
+		await this.enterTab(address, machine, place);
+	}
+
+	/** Moves the terminal into a new tab at the end of the space. */
+	async moveToNewTab(address: string, machine: string | null, spaceId: string): Promise<void> {
+		this.sameMachine(address, machine);
+		const bare = local(address, machine);
+		const tabId = freshId('tb');
+		await this.update(machine, (doc) => {
+			this.takeOutOf(doc, bare);
+			const space = findSpace(doc, spaceId);
+			if (!space) {
+				throw new Error('the space is gone');
+			}
+			addTab(space, newTab(tabId, '', freshId('p'), bare));
+		});
+		await this.enterTab(address, machine, { machine, spaceId, tabId });
+	}
+
+	/** Exchanges the places of two terminals of one tab: the panes stay where and as large as they are. */
+	async swapWithPane(address: string, place: Place, paneId: string): Promise<void> {
+		const machine = this.sameMachine(address, place.machine);
+		const bare = local(address, machine);
+		await this.update(machine, (doc) => {
+			const mine = findPaneOfTerminal(doc, bare);
+			if (!mine || typeof mine.node.id !== 'string' || !swapPanes(doc, mine.node.id, paneId)) {
+				throw new Error('the pane to swap with is gone');
+			}
+		});
+	}
+
+	/**
+	 * Takes the terminal out of its tab: its labels and `keep` go first, so nothing adopts it back while
+	 * its pane is still in the document, then the pane leaves, its tab and space going when they are left
+	 * empty. It is a line under its machine again, sorted by when it was made.
+	 */
+	async moveOutOfTab(address: string): Promise<void> {
+		const machine = machineOf(address);
+		await this.watcher.call('terminal.label', { terminal: address, labels: { [SPACE_LABEL]: '', [TAB_LABEL]: '', [WHERE_LABEL]: '' } });
+		await this.watcher.call('terminal.keep', { terminal: address, keep: false });
+		await this.update(machine, (doc) => {
+			this.takeOutOf(doc, local(address, machine));
+		});
+		await this.writeWhere(machine);
+	}
+
+	/** Moves the tab within its space: in front of the named tab, or to the end when null. */
+	async reorderTab(place: { machine: string | null; spaceId: string }, tabId: string, beforeTabId: string | null): Promise<void> {
+		await this.update(place.machine, (doc) => {
+			const space = findSpace(doc, place.spaceId);
+			if (!space) {
+				throw new Error('the space is gone');
+			}
+			moveTab(space, tabId, beforeTabId);
+		});
+		await this.writeWhere(place.machine);
+	}
+
+	/** Moves the space within its machine: in front of the named space, or to the end when null. */
+	async reorderSpace(machine: string | null, spaceId: string, beforeSpaceId: string | null): Promise<void> {
+		await this.update(machine, (doc) => {
+			moveSpace(doc, spaceId, beforeSpaceId);
+		});
+	}
+
+	/** A move keeps a terminal on its own machine: a pane of another machine’s tab is never made. */
+	private sameMachine(address: string, machine: string | null): string | null {
+		if (machineOf(address) !== machine) {
+			throw new Error(`a terminal stays on its own machine: ${address}`);
+		}
+		return machine;
+	}
+
+	/** Takes the terminal’s pane out of the layout, its tab and space going when they are left empty. */
+	private takeOutOf(doc: JsonRecord, bare: string): void {
+		const found = findPaneOfTerminal(doc, bare);
+		if (found && typeof found.node.id === 'string') {
+			removePane(doc, found.node.id);
+		}
+	}
+
+	/** Writes the labels that put the terminal in the tab and turns `keep` on, as herdr-app’s `keep` does, then tells every terminal where it is. */
+	private async enterTab(address: string, machine: string | null, place: Place): Promise<void> {
+		const known = this.record(address);
+		if (known?.labels[SPACE_LABEL] !== place.spaceId || known?.labels[TAB_LABEL] !== (place.tabId ?? undefined)) {
+			await this.watcher.call('terminal.label', { terminal: address, labels: { [SPACE_LABEL]: place.spaceId as string, [TAB_LABEL]: place.tabId as string } });
+		}
+		if (known?.keep !== true) {
+			await this.watcher.call('terminal.keep', { terminal: address, keep: true });
+		}
+		await this.writeWhere(machine);
 	}
 
 	/** A terminal beside the pane, to its right or below it, each taking half. */

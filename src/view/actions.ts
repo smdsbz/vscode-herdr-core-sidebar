@@ -5,7 +5,7 @@ import type { LayoutEditor, Place } from '../hc/editor';
 import { HcRpcError } from '../hc/connection';
 import { InstallCancelledError } from '../hc/install';
 import { addFailureOf } from '../hc/machines';
-import { isRecord, type JsonRecord, type MachineInfo } from '../hc/types';
+import { isRecord, machineOf, type JsonRecord, type MachineInfo } from '../hc/types';
 import { asTyped } from '../terminal/notice';
 import type { FromWebviewMessage, MachineView, ViewState } from './protocol';
 import type { HcInstaller } from './installer';
@@ -77,6 +77,24 @@ export class SidebarActions {
 				return this.addMachine();
 			case 'loginMachine':
 				return this.machines.inTerminal('machine', 'login', message.machine);
+			case 'newLooseTerminal':
+				return this.newLoose(message.machine, message.spaceId);
+			case 'moveToPane':
+				return this.editor.moveToPane(message.address, message.place, message.paneId, message.direction);
+			case 'swapWithPane':
+				return this.editor.swapWithPane(message.address, message.place, message.paneId);
+			case 'moveToTab':
+				return this.editor.moveToTab(message.address, message.place);
+			case 'moveToNewTab':
+				return this.editor.moveToNewTab(message.address, message.machine, message.spaceId);
+			case 'moveOutOfTab':
+				return this.editor.moveOutOfTab(message.address);
+			case 'pickTabToMoveTo':
+				return this.pickTabFor(message.address);
+			case 'moveTab':
+				return this.editor.reorderTab({ machine: message.machine, spaceId: message.spaceId }, message.tabId, message.beforeTabId);
+			case 'moveSpace':
+				return this.editor.reorderSpace(message.machine, message.spaceId, message.beforeSpaceId);
 		}
 	}
 
@@ -185,6 +203,51 @@ export class SidebarActions {
 			return;
 		}
 		await this.editor.createTab(place, name.trim());
+	}
+
+	/** A terminal of no tab: from a space’s menu it starts in the space’s folder; from a machine’s, where a space of that machine starts. */
+	private async newLoose(machine: string | null, spaceId: string | null): Promise<void> {
+		let folder = '';
+		if (spaceId !== null) {
+			const doc = this.layoutDocs.get(machine ?? '');
+			const space = isRecord(doc) ? findSpace(doc, spaceId) : null;
+			folder = space && typeof space.folder === 'string' ? space.folder : '';
+		} else if (machine === null) {
+			folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || homedir();
+		}
+		await this.editor.createLoose({ machine, folder });
+	}
+
+	/** Asks for the space and then the tab, and moves the terminal into it: the way without a mouse. */
+	private async pickTabFor(address: string): Promise<void> {
+		const machine = machineOf(address);
+		const spaces = (this.shown()?.machines.find((candidate) => candidate.machine === machine)?.spaces ?? []).filter((space) => space.spaceId !== null);
+		if (spaces.length === 0) {
+			void vscode.window.showInformationMessage(`There is no space on ${machine ?? 'this computer'} to move the terminal into.`);
+			return;
+		}
+		const space = await vscode.window.showQuickPick(
+			spaces.map((candidate) => ({ label: candidate.title, description: `${candidate.tabs.length} tab${candidate.tabs.length === 1 ? '' : 's'}`, spaceId: candidate.spaceId as string, tabs: candidate.tabs.filter((tab) => tab.tabId !== null) })),
+			{ title: 'Move the terminal into which space?' },
+		);
+		if (!space) {
+			return;
+		}
+		const tab = await vscode.window.showQuickPick(
+			[
+				...space.tabs.map((candidate) => ({ label: candidate.title, tabId: candidate.tabId as string })),
+				{ label: 'A new tab', tabId: null as string | null },
+			],
+			{ title: `Move the terminal into which tab of "${space.label}"?` },
+		);
+		if (!tab) {
+			return;
+		}
+		if (tab.tabId === null) {
+			await this.editor.moveToNewTab(address, machine, space.spaceId);
+		} else {
+			await this.editor.moveToTab(address, { machine, spaceId: space.spaceId, tabId: tab.tabId });
+		}
 	}
 
 	private async rename(kind: 'space' | 'tab', place: Place): Promise<void> {
