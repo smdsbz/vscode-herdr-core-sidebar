@@ -1,11 +1,14 @@
 import * as vscode from 'vscode';
+import { Buffer } from 'node:buffer';
+import { hostname } from 'node:os';
 import type { Display } from '../hc/connection';
 import { terminalName } from '../hc/names';
 import { homeFolder } from '../hc/paths';
 import { SeenLog } from '../hc/seen';
 import type { EventParams } from '../hc/store';
-import { SEEN_LABEL, type Terminal } from '../hc/types';
+import { SEEN_LABEL, machineOf, type Terminal } from '../hc/types';
 import type { HcWatcher } from '../hc/watch';
+import { pasteFolder, putBeside, question, writePastedImage } from './paste';
 import { HcTerminalPty } from './pty';
 
 interface Session {
@@ -125,6 +128,55 @@ export class TerminalManager implements vscode.Disposable {
 	 */
 	inFront(address: string): boolean {
 		return address === this.active;
+	}
+
+	/** The core terminal of the sidebar's terminal in front, when one is. */
+	front(): string | null {
+		return this.active;
+	}
+
+	/** Brings that terminal's tab to the front. */
+	show(address: string): void {
+		this.sessions.get(address)?.terminal.show();
+	}
+
+	/**
+	 * Relays images pasted into that terminal: asks first, writes them into the paste folder, sends them
+	 * beside the terminal when its program runs on a machine added over ssh, and pastes their paths.
+	 * Nothing is written unless the person chooses Copy.
+	 */
+	async pasteImages(address: string, images: readonly { mime: string; data: string }[]): Promise<void> {
+		const session = this.sessions.get(address);
+		if (!session || session.terminal.exitStatus !== undefined) {
+			return;
+		}
+		const written = images.map((image) => ({ mime: image.mime, bytes: Buffer.from(image.data, 'base64') }));
+		const machine = machineOf(address);
+		const folder = pasteFolder(vscode.workspace.getConfiguration('herdr-core-sidebar').get<string>('imagePasteDirectory'));
+		const where = machine === null ? folder : `${folder} on this machine, then hc's files folder for ${address} on ${machine}`;
+		const asked = question(written.map((image) => image.bytes.length), machine ?? hostname(), where, this.nameOf(address));
+		const choice = await vscode.window.showInformationMessage(asked.message, { modal: true }, asked.copy, asked.cancel);
+		if (choice !== asked.copy) {
+			this.log(`paste into ${address}: not copied, nothing written`);
+			session.terminal.show();
+			return;
+		}
+		const paths: string[] = [];
+		for (const image of written) {
+			const file = await writePastedImage(folder, image.mime, image.bytes);
+			paths.push(machine === null ? file : await putBeside(this.executable(), address, file));
+		}
+		this.log(`paste into ${address}: ${paths.join(' ')}`);
+		session.pty.paste(paths.join(' '));
+		session.terminal.show();
+	}
+
+	private executable(): string {
+		const state = this.watcher.state;
+		if (state.kind !== 'ready') {
+			throw new Error('not connected to herdr-core');
+		}
+		return state.executable;
 	}
 
 	/** The colors or cell size a terminal is drawn with changed. */

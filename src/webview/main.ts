@@ -1012,8 +1012,46 @@ window.addEventListener('message', (event: MessageEvent<ToWebviewMessage>) => {
 		hideMenu();
 	} else if (message.type === 'theme') {
 		post({ type: 'theme', facts: readTheme() });
+	} else if (message.type === 'readClipboard') {
+		void readClipboard();
 	}
 });
+
+/** How long to wait for the focus the view is given, which the clipboard API requires of a document. */
+const FOCUS_WAIT_MS = 3000;
+
+/**
+ * The images on the clipboard, as the browser gives them, read for the extension host, which cannot
+ * read them where the clipboard is not. Asked for only while the view takes the focus.
+ */
+async function readClipboard(): Promise<void> {
+	const until = Date.now() + FOCUS_WAIT_MS;
+	while (!document.hasFocus() && Date.now() < until) {
+		await new Promise((resolve) => setTimeout(resolve, 20));
+	}
+	const images: { mime: string; data: string }[] = [];
+	try {
+		for (const item of await navigator.clipboard.read()) {
+			for (const type of item.types) {
+				if (type.startsWith('image/')) {
+					const blob = await item.getType(type);
+					images.push({ mime: type, data: base64(new Uint8Array(await blob.arrayBuffer())) });
+				}
+			}
+		}
+	} catch {
+		// refused: nothing is relayed, and VS Code pastes what it can
+	}
+	post({ type: 'clipboardImages', images });
+}
+
+function base64(bytes: Uint8Array): string {
+	let text = '';
+	for (let at = 0; at < bytes.length; at += 0x8000) {
+		text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+	}
+	return btoa(text);
+}
 
 /** The terminal's colors as the workbench styles them, for the core's answers to color queries. */
 function readTheme(): ThemeFacts {

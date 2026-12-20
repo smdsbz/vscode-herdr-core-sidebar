@@ -88,6 +88,11 @@
 				"command": "herdr-core-sidebar.openTerminal",
 				"title": "Open Terminal",
 				"category": "herdr-core sidebar"
+			},
+			{
+				"command": "herdr-core-sidebar.paste",
+				"title": "Paste",
+				"category": "herdr-core sidebar"
 			}
 		],
 		"menus": {
@@ -115,9 +120,26 @@
 				{
 					"command": "herdr-core-sidebar.openTerminal",
 					"when": "false"
+				},
+				{
+					"command": "herdr-core-sidebar.paste",
+					"when": "herdr-core-sidebar.relayPaste"
 				}
 			]
 		},
+		"keybindings": [
+			{
+				"command": "herdr-core-sidebar.paste",
+				"key": "ctrl+v",
+				"mac": "cmd+v",
+				"when": "terminalFocus && herdr-core-sidebar.relayPaste"
+			},
+			{
+				"command": "herdr-core-sidebar.paste",
+				"key": "ctrl+shift+v",
+				"when": "terminalFocus && herdr-core-sidebar.relayPaste"
+			}
+		],
 		"configuration": {
 			"title": "herdr-core sidebar",
 			"properties": {
@@ -148,6 +170,12 @@
 					"goose"
 				],
 				"markdownDescription": "The agent CLIs, each by the command that starts it; one that is not on PATH by the path of its executable. A terminal that runs one of them is an agent's terminal, and its line starts with that agent's mark. New Agent Terminal offers each of them."
+			},
+			"herdr-core-sidebar.imagePasteDirectory": {
+				"type": "string",
+				"scope": "machine",
+				"default": "",
+				"markdownDescription": "Where an image pasted into a terminal of the sidebar is kept before its path is pasted: one folder for the whole machine. Leave empty for `herdr-core-sidebar` under the system's temporary directory. Nothing there is deleted by the extension."
 			}
 			}
 		}

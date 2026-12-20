@@ -112,8 +112,8 @@ reduceMotion: 'on' | 'auto' | 'off';
 	machines: MachineView[];
 }
 
-/** `opened`: the view became visible again. The webview is kept while the view is hidden, so what is to hold for one opening only starts over when it is told. */
-export type ToWebviewMessage = { type: 'state'; state: ViewState } | { type: 'theme' } | { type: 'opened' };
+/** `opened`: the view became visible again. The webview is kept while the view is hidden, so what is to hold for one opening only starts over when it is told. `readClipboard`: the images on the clipboard, which only the webview can read, as it runs where the clipboard is. */
+export type ToWebviewMessage = { type: 'state'; state: ViewState } | { type: 'theme' } | { type: 'opened' } | { type: 'readClipboard' };
 
 /** What the sidebar asks for. A change names its place so it lands on the right machine. */
 export type FromWebviewMessage =
@@ -123,6 +123,8 @@ export type FromWebviewMessage =
 	| { type: 'refresh' }
 	| { type: 'theme'; facts: ThemeFacts }
 	| { type: 'ready' }
+	/** The images on the clipboard, by MIME type with their bytes in base64; none when the clipboard holds none or reading it was refused. */
+	| { type: 'clipboardImages'; images: { mime: string; data: string }[] }
 	| { type: 'newSpace'; machine: string | null }
 	| { type: 'newTab'; place: Place }
 	| { type: 'renameSpace'; place: Place }

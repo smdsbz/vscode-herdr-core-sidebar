@@ -4,6 +4,7 @@ import { HcWatcher } from './hc/watch';
 import { terminalDisplay } from './terminal/display';
 import { TerminalManager } from './terminal/manager';
 import { TerminalNotifier } from './terminal/notifier';
+import { PasteRelay } from './terminal/relay';
 import { HcInstaller } from './view/installer';
 import { HcMachines } from './view/machines';
 import type { ThemeFacts } from './view/protocol';
@@ -21,6 +22,7 @@ export function activate(context: vscode.ExtensionContext): void {
 	const machines = new HcMachines(watcher);
 	const installer = new HcInstaller(() => watcher.refresh(), log);
 	const view = new TerminalsView(context.extensionUri, watcher, manager, editor, theme, installer, machines, log);
+	const relay = new PasteRelay(manager, view, log);
 
 	context.subscriptions.push(
 		output,
@@ -30,12 +32,15 @@ export function activate(context: vscode.ExtensionContext): void {
 		editor,
 		machines,
 		installer,
+		relay,
 		// Kept while hidden, which costs memory: opened again, the list is there at once instead of after a remount.
 		vscode.window.registerWebviewViewProvider(VIEW_ID, view, { webviewOptions: { retainContextWhenHidden: true } }),
 		vscode.commands.registerCommand('herdr-core-sidebar.refresh', () => watcher.refresh()),
 		vscode.commands.registerCommand('herdr-core-sidebar.addMachine', () => view.addMachine()),
 		// What clicking a row does, by address. Not in the Command Palette: it takes the address.
 		vscode.commands.registerCommand('herdr-core-sidebar.openTerminal', (address: string) => manager.open(address)),
+		// What the terminal's paste keys run where a paste needs relaying; in the palette only then.
+		vscode.commands.registerCommand('herdr-core-sidebar.paste', () => relay.paste()),
 		watcher.onDidChange(() => view.schedule()),
 		watcher.onDidChangeState(() => view.schedule()),
 		installer.onDidChange(() => view.schedule()),

@@ -4,6 +4,7 @@ import { HcRpcError, type Display, type HcStream, type StreamCallbacks } from '.
 import { isRecord } from '../hc/types';
 import type { EventParams } from '../hc/store';
 import { type Reattacheable, type HcWatcher } from '../hc/watch';
+import { PasteMode, asPaste } from './paste';
 
 /** What xterm.js sends when a program asked for focus reports. */
 const FOCUS_IN = '\x1b[I';
@@ -33,6 +34,7 @@ export class HcTerminalPty implements vscode.Pseudoterminal, Reattacheable {
 	readonly onKilled = this.killEmitter.event;
 
 	private readonly decoder = new TextDecoder('utf-8');
+	private readonly mode = new PasteMode();
 	private readonly events: vscode.Disposable;
 	private attempt: Attempt | null = null;
 	private attaching = false;
@@ -99,6 +101,11 @@ export class HcTerminalPty implements vscode.Pseudoterminal, Reattacheable {
 			this.repair = false;
 			void this.attachLoop();
 		}
+	}
+
+	/** Sends text as a paste goes to the program: in brackets while it asked for them, else as typed. */
+	paste(text: string): void {
+		this.handleInput(asPaste(this.mode, text));
 	}
 
 	close(): void {
@@ -188,7 +195,9 @@ export class HcTerminalPty implements vscode.Pseudoterminal, Reattacheable {
 				if (attempt !== this.attempt || this.closed) {
 					return;
 				}
-				this.writeEmitter.fire(this.decoder.decode(chunk, { stream: true }));
+				const text = this.decoder.decode(chunk, { stream: true });
+				this.mode.feed(text);
+				this.writeEmitter.fire(text);
 				if (attempt.stream) {
 					attempt.stream.credit(chunk.length);
 				} else {

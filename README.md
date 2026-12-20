@@ -22,6 +22,7 @@ The numbered markers in the picture:
 - **Agent status at a glance.** Every terminal starts with a mark: the logo of its agent, or a terminal glyph, with what it reported to hc drawn over it (working, blocked or error), and whether you have looked at it since it last stopped working. A tab shows no mark; its lines speak for it.
 - **Told when an agent needs you.** A terminal that is open in VS Code reports that it is blocked, has failed or is done: a notification says so, with a button that takes you to it.
 - **Other machines, from the sidebar.** Add a machine you reach with ssh, and have hc installed there when it has none.
+- **Paste an image where the clipboard is not.** In a terminal whose program runs on another machine, **Ctrl+V** pastes text as always, and an image after one question: it is written beside the program and its path is pasted, which an agent CLI takes as an attached image. A terminal of this computer is left to VS Code alone.
 
 ## Requirements
 
@@ -141,6 +142,13 @@ With a project open, the row of another machine is folded: click it to see its s
 - **A green tick goes away once you look.** `done` means the agent stopped working and nobody has looked since. Bringing its terminal to the front in VS Code, or looking at the agent in another Herdr client, turns the mark back to idle everywhere: hc keeps the last turn somebody looked at on the terminal, as its `herdr.seen` label.
 - **The last viewer to act sets the size.** This is hc's rule for every viewer: when you type in or resize the VS Code terminal, the terminal takes that size everywhere.
 - **Right-click follows VS Code's own setting.** These are ordinary VS Code terminals, so right-click does what `terminal.integrated.rightClickBehavior` says, as in any other terminal: with `default` it opens VS Code's menu, which has **Paste**; with `nothing` no menu opens, unless you hold **Shift** while right-clicking. A program that asked for the terminal to send it mouse events, as vim with `mouse=a`, gets every plain right-click, whatever the setting.
+- **Paste an image where the clipboard is not.** A terminal whose program runs on another machine than your clipboard does gets its paste keys taken over: **Ctrl+V** and **Ctrl+Shift+V** on Windows and Linux, **Cmd+V** on macOS. That is every terminal of the sidebar in a remote window, and in a local window the terminals of a machine added over ssh. Text is pasted exactly as VS Code pastes it into any terminal. An image cannot cross to the other machine by itself, so before anything is written you are asked:
+
+    > The clipboard holds an image (1.2 MB).
+    > Copy it to build-box, into /home/me/.cache/herdr-core-sidebar, and paste its path into review (build-box/t5)?
+    > Nothing is written unless you choose Copy.
+
+    **Copy** writes the image into the folder of **herdr-core-sidebar.imagePasteDirectory**, one folder for the whole machine: on the remote machine in a remote window, where the program can read it; for a machine added over ssh it is written on this computer and sent beside the terminal with `hc put`. Then its path is pasted into the terminal as a paste, which an agent CLI takes as an attached image: qoder and Claude Code both do. **Cancel**, or **Esc**, writes nothing. Reading the image takes the focus for about a tenth of a second: the sidebar is shown for it, and opens if it was collapsed, and the focus returns to the terminal. A terminal of this computer in a local window is left alone: its paste keys stay VS Code's, and qoder and Claude Code read the clipboard's image themselves with **Alt+V**. A paste by right-click is VS Code's everywhere, and pastes text only.
 - **Lost terminals.** If hc brings a terminal back after a loss (`hc keep`), the tab reconnects once its replacement shell is ready.
 
 ## Notifications
@@ -166,17 +174,21 @@ It names the terminal by the name given in hc, else by the program it runs, then
 
 In a remote window the extension runs on the remote machine, so it lists that machine's terminals. `hc` has to be installed there too: the view offers to install it there, as [above](#installing-hc). `hc` is looked up on the remote `PATH` and in its default install folder; when it lives elsewhere, set **herdr-core-sidebar.executable** in the remote settings to its full path.
 
+Pasting is as on this computer, as [under Working with the terminal](#working-with-the-terminal): text as VS Code pastes it, an image after one question, written on the remote machine where the program can read it.
+
 ## Settings
 
 | Setting | Default | Description |
 | --- | --- | --- |
 | `herdr-core-sidebar.executable` | empty | Path to `hc`. When empty, `hc` or `herdr-core` is looked up on `PATH`, then in hc's default install folder. |
 | `herdr-core-sidebar.agentExecutables` | `qoder`, `qwen`, `claude`, `codex`, `opencode`, `pi`, `gemini`, `copilot`, `grok`, `cursor`, `amp`, `goose` | The agent CLIs, each by the command that starts it; one that is not on PATH by the path of its executable. A terminal that runs one of them is an agent's terminal, and its line starts with that agent's mark. An agent of the list that this sidebar has no logo for shows the generic agent's glyph. New Agent Terminal offers each of them. |
+| `herdr-core-sidebar.imagePasteDirectory` | empty | Where an image pasted into a terminal of the sidebar is kept before its path is pasted: one folder for the whole machine. When empty, `herdr-core-sidebar` under the system's temporary directory. Nothing there is deleted by the extension. |
 
 ## Commands
 
 - **herdr-core sidebar: Add Machine** (also the **+** in the view's title bar): adds a machine you reach with ssh. See [Other machines](#other-machines).
 - **herdr-core sidebar: Refresh** (also the refresh button in the view's title bar): drops the connection and reads everything again, and starts the connecting over when hc could not be reached.
+- **herdr-core sidebar: Paste**: pastes into the terminal in front, relaying an image when the clipboard is not where the program runs. It is what the terminal's paste keys run in such a terminal; the palette offers it only there.
 
 ## Developing
 

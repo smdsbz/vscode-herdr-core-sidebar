@@ -14,6 +14,8 @@ import type { FromWebviewMessage, ThemeFacts, ToWebviewMessage, ViewState } from
 
 export const VIEW_ID = 'herdr-core-sidebar.terminals';
 const SETTLE_MS = 100;
+/** How long the view may take to answer what the clipboard holds; past it, nothing is relayed. */
+const CLIPBOARD_TIMEOUT_MS = 5000;
 
 /** The sidebar list: machines, their spaces with tabs as thumbnails, then terminals without a place. */
 export class TerminalsView implements vscode.WebviewViewProvider {
@@ -21,6 +23,11 @@ export class TerminalsView implements vscode.WebviewViewProvider {
 	private timer: NodeJS.Timeout | undefined;
 	private last: ViewState | null = null;
 	private readonly actions: SidebarActions;
+	private clipboardRead: Promise<{ mime: string; data: string }[]> | null = null;
+	private clipboardDone: ((images: { mime: string; data: string }[]) => void) | null = null;
+	private clipboardTimer: NodeJS.Timeout | undefined;
+	private webviewReady: Promise<void> = Promise.resolve();
+	private toldReady: (() => void) | null = null;
 
 	constructor(
 		private readonly extensionUri: vscode.Uri,
@@ -37,6 +44,7 @@ export class TerminalsView implements vscode.WebviewViewProvider {
 
 	resolveWebviewView(view: vscode.WebviewView): void {
 		this.view = view;
+		this.webviewReady = new Promise((resolve) => (this.toldReady = resolve));
 		this.log(`view resolved (visible=${view.visible})`);
 		view.webview.options = { enableScripts: true, localResourceRoots: [vscode.Uri.joinPath(this.extensionUri, 'dist'), vscode.Uri.joinPath(this.extensionUri, 'media')] };
 		view.webview.html = this.html(view.webview);
@@ -68,6 +76,33 @@ export class TerminalsView implements vscode.WebviewViewProvider {
 		void this.view?.webview.postMessage({ type: 'theme' } satisfies ToWebviewMessage);
 	}
 
+	/**
+	 * The images on the clipboard, read by the webview, which is where the clipboard is: a remote
+	 * extension host cannot read them. The view takes the focus for the read, as the clipboard API
+	 * requires a focused document; the caller gives the focus back.
+	 */
+	async readClipboard(): Promise<{ mime: string; data: string }[]> {
+		if (this.clipboardRead) {
+			return this.clipboardRead;
+		}
+		if (!this.view) {
+			// Never shown since the extension started: showing the view is what resolves it.
+			await vscode.commands.executeCommand(`${VIEW_ID}.focus`);
+		}
+		await this.webviewReady;
+		const view = this.view;
+		if (!view) {
+			return [];
+		}
+		view.show(false);
+		this.clipboardRead = new Promise((resolve) => {
+			this.clipboardDone = resolve;
+			this.clipboardTimer = setTimeout(() => this.finishClipboard([]), CLIPBOARD_TIMEOUT_MS);
+			void view.webview.postMessage({ type: 'readClipboard' } satisfies ToWebviewMessage).then(undefined, () => this.finishClipboard([]));
+		});
+		return this.clipboardRead;
+	}
+
 	/** What the view-title button asks for: the sidebar asks for the address. */
 	addMachine(): void {
 		void this.actions.run({ type: 'addMachine' });
@@ -77,6 +112,7 @@ export class TerminalsView implements vscode.WebviewViewProvider {
 		if (this.timer) {
 			clearTimeout(this.timer);
 		}
+		this.finishClipboard([]);
 		this.view = null;
 		this.last = null;
 	}
@@ -141,6 +177,11 @@ reduceMotion: reduceMotion(),
 				// The webview's script just started (or started again after being remounted): it has no list yet.
 				this.log('webview ready');
 				this.push(true);
+				this.toldReady?.();
+				this.toldReady = null;
+				break;
+			case 'clipboardImages':
+				this.finishClipboard(message.images);
 				break;
 			case 'theme':
 				{
@@ -159,6 +200,18 @@ reduceMotion: reduceMotion(),
 			default:
 				void this.actions.run(message);
 		}
+	}
+
+	/** Ends the read in progress with what came, once. */
+	private finishClipboard(images: { mime: string; data: string }[]): void {
+		if (this.clipboardTimer) {
+			clearTimeout(this.clipboardTimer);
+			this.clipboardTimer = undefined;
+		}
+		const done = this.clipboardDone;
+		this.clipboardDone = null;
+		this.clipboardRead = null;
+		done?.(images);
 	}
 
 	private html(webview: vscode.Webview): string {
