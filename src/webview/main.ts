@@ -306,7 +306,7 @@ function spacePart(machine: MachineView, space: SpaceView): Part {
 				tag: 'div',
 				className: 'space-head',
 				children: () => [
-					togglePart(space.key, folded ? 'folder' : 'folder-opened', space.title, folded, [], true),
+					togglePart(space.key, folded ? 'folder-filled' : 'folder-opened', space.title, folded, [], true),
 					...(place
 						? [
 								actionPart('New Tab', 'empty-window', { type: 'newTab', place }),
