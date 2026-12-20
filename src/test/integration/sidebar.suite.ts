@@ -5,6 +5,7 @@ import * as vscode from 'vscode';
 import { terminalDisplay } from '../../terminal/display';
 import { TerminalManager } from '../../terminal/manager';
 import { TerminalNotifier } from '../../terminal/notifier';
+import { HcTerminalPty } from '../../terminal/pty';
 import { HcWatcher } from '../../hc/watch';
 import { HcConnection } from '../../hc/connection';
 import { findPaneOfTerminal, findSpace, findTab, spacesOf, tabsOf, terminalsOf } from '../../hc/document';
@@ -165,6 +166,42 @@ suite('herdr-core sidebar', () => {
 			} finally {
 				delete (watcher as { attach?: typeof watcher.attach }).attach;
 				await setting.update('scrollback', undefined, vscode.ConfigurationTarget.Global);
+			}
+		});
+
+		test('passes a program\'s request for the clipboard on untouched, as a local terminal would', async () => {
+			// OSC 52: what a program prints to put text on the clipboard of the machine the terminal is on, then to read it back.
+			const payload = Buffer.from('copied by the program').toString('base64');
+			const printed = `\\033]52;c;${payload}\\007\\033]52;c;?\\007`;
+			const write = `\x1b]52;c;${payload}\x07`;
+			const read = '\x1b]52;c;?\x07';
+			const address = await agents.program(tmpdir(), `while true; do printf '${printed}'; sleep 0.5; done`);
+			/** What hc sends the viewer, before the extension decodes it. */
+			const raw: Buffer[] = [];
+			const real = watcher.attach.bind(watcher);
+			(watcher as { attach?: typeof watcher.attach }).attach = async (params, callbacks) =>
+				real(params, {
+					...callbacks,
+					data: (chunk) => {
+						raw.push(chunk);
+						callbacks.data(chunk);
+					},
+				});
+			// Attached with the extension's own pty, not as a VS Code terminal: a terminal would put the text on the clipboard of whoever runs the tests.
+			const pty = new HcTerminalPty(watcher, address, 0, () => terminalDisplay({ fg: null, bg: null, cursor: null }), 'clipboard');
+			let shown = '';
+			pty.onDidWrite((text) => {
+				shown += text;
+			});
+			try {
+				pty.open(undefined);
+				await until(() => shown.includes(write) && shown.includes(read), 'the requests to reach the terminal', 15000);
+				const sent = Buffer.concat(raw);
+				assert.ok(sent.includes(Buffer.from(write)) && sent.includes(Buffer.from(read)), 'hc gave the viewer the requests as the program printed them');
+			} finally {
+				delete (watcher as { attach?: typeof watcher.attach }).attach;
+				pty.close();
+				agents.kill(address);
 			}
 		});
 	});
