@@ -210,6 +210,8 @@ To build a VSIX, run `npx @vscode/vsce package`.
 
 Releases go to the VS Code Marketplace through [a workflow](.github/workflows/publish.yml). It runs when a tag named after the version, such as `v0.0.1`, is pushed: the tests run first, then the extension is published by trusted publishing, which stores no token in the repository.
 
+The extension and the notifier under `packages/notifier` carry the same version, and the workflow refuses a tag that names another. To bump it, run `npm version <major|minor|patch> --workspaces --include-workspace-root --no-git-tag-version` at the root; `--include-workspace-root` is needed because the root is not a workspace by default. It changes both `package.json` files and the lockfile. Commit that as `chore: bump version to X.Y.Z` and tag it `vX.Y.Z`.
+
 ## License
 
 [MIT](LICENSE). This is an independent client of herdr-core, not part of the herdr-core project.
