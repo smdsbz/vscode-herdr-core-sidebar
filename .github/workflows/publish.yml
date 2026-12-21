@@ -21,6 +21,12 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      # Package both as the publish job will, so a manual run shows a packaging fault before a tag.
+      - name: The sidebar must package, as the publish job packages it
+        run: npx @vscode/vsce package --no-dependencies --out "$RUNNER_TEMP/herdr-core-sidebar.vsix"
+      - name: The notifier must package, as the publish job packages it
+        run: npx @vscode/vsce package --no-dependencies --out "$RUNNER_TEMP/herdr-core-sidebar-notifier.vsix"
+        working-directory: packages/notifier
       # The integration tests need hc, and on Linux a display for the VS Code they open.
       - name: Install herdr-core for the integration tests
         run: |
@@ -49,8 +55,10 @@ jobs:
           cache: npm
       - run: npm ci
       # The sidebar depends on the notifier: the Marketplace wants the dependency there first.
+      # --no-dependencies: an npm workspace makes npm list print the repository root too, and the notifier has no runtime dependencies.
       - name: Publish the notifier
-        run: npx @vscode/vsce publish --oidc
+        run: npx @vscode/vsce publish --oidc --no-dependencies
         working-directory: packages/notifier
+      # --no-dependencies: the same npm workspace, and no runtime dependencies either.
       - name: Publish the sidebar
-        run: npx @vscode/vsce publish --oidc
+        run: npx @vscode/vsce publish --oidc --no-dependencies
