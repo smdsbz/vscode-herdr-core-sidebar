@@ -1,0 +1,10 @@
+{
+	"name": "herdr-core-sidebar-notifier",
+	"publisher": "smdsbz",
+	"displayName": "herdr-core sidebar notifier (stand-in for the integration tests)",
+	"description": "Loaded in the test host in the notifier's place: the sidebar's manifest depends on the notifier, and VS Code activates an extension only when what it depends on is loaded. Registers nothing; the harness's stub takes the command.",
+	"version": "0.0.0",
+	"engines": { "vscode": "^1.146.0" },
+	"extensionKind": ["ui"],
+	"main": "./extension.js"
+}

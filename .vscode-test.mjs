@@ -5,9 +5,11 @@ import { defineConfig } from '@vscode/test-cli';
 // there already.
 export default defineConfig({
 	files: 'out/test/integration/*.suite.js',
-	// Both extensions: the sidebar's manifest depends on the notifier, and VS Code activates an extension only
-	// when what it depends on is loaded. The notifier's command is then replaced by the stub of the harness.
-	extensionDevelopmentPath: [root(), fileURLToPath(new URL('./packages/notifier', import.meta.url))],
+	// The test host loads the sidebar and a stand-in with the notifier's id: the sidebar's manifest depends on the
+	// notifier, and VS Code activates an extension only when what it depends on is loaded. The stand-in registers
+	// nothing; the stub of the harness takes the command, so no helper is started by a test. The notifier itself is
+	// not loaded: its command has the stub's name, and one command is not registered twice in one extension host.
+	extensionDevelopmentPath: [root(), fileURLToPath(new URL('./src/test/integration/notifier-stand-in', import.meta.url))],
 	// The notifier is loaded above; it is not on the Marketplace to be installed from.
 	skipExtensionDependencies: true,
 	// HC_SESSION keeps the tests off the core the person uses; it is what src/test/integration/harness.ts expects.

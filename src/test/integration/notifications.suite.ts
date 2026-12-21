@@ -5,7 +5,7 @@ import { terminalDisplay } from '../../terminal/display';
 import { TerminalManager } from '../../terminal/manager';
 import { TerminalNotifier } from '../../terminal/notifier';
 import { HcWatcher } from '../../hc/watch';
-import { Agents, NotifierStub, Toasts, until } from './harness';
+import { Agents, NotifierStub, Toasts, until, WindowFocus } from './harness';
 
 const GO_TO_TERMINAL = 'Go to terminal';
 const DISMISS = 'Dismiss';
@@ -20,12 +20,15 @@ suite('a notification of the operating system', () => {
 	let notifier: TerminalNotifier;
 	const toasts = new Toasts(vscode.window);
 	const stub = new NotifierStub();
+	const focus = new WindowFocus(vscode.window);
 	/** What the notifier wrote to the extension's log, one line per telling. */
 	const lines: string[] = [];
 	const address = (name: string): string => agents.address[name];
 
 	suiteSetup(function () {
 		this.timeout(60000);
+		// Whether the window really has the focus depends on where it was started: here it is said to.
+		focus.set(true);
 		toasts.record();
 		return setting(true)
 			.then(() => Agents.start({ alpha: 'working', beta: 'working', gamma: 'working' }))
@@ -52,6 +55,7 @@ suite('a notification of the operating system', () => {
 				watcher.dispose();
 				stub.dispose();
 				toasts.restore();
+				focus.restore();
 				// After a setup that failed there is no session to stop.
 				return agents?.stop();
 			});
@@ -135,7 +139,8 @@ suite('a notification of the operating system', () => {
 		stub.mode = 'shown';
 	});
 
-	test('the terminal in front is told nothing, there or in the window', async () => {
+	test('the terminal in front, the window focused, is told nothing, there or in the window', async () => {
+		focus.set(true);
 		manager.open(address('alpha'));
 		await until(() => inFront('alpha'), 'alpha in front');
 		await agents.say('alpha', 'working');
@@ -146,6 +151,45 @@ suite('a notification of the operating system', () => {
 		await sleepQuietly();
 		assert.deepEqual(stub.asked, []);
 		assert.deepEqual(toasts.shown, []);
+	});
+
+	test('the terminal in front, the window not focused, is a notification of the operating system, and nothing is shown in the window', async () => {
+		manager.open(address('alpha'));
+		await until(() => inFront('alpha'), 'alpha in front');
+		focus.set(false);
+		try {
+			await agents.say('alpha', 'working');
+			await until(() => watcher.store.get(address('alpha'))?.status?.state === 'working', 'alpha working');
+			stub.asked.length = 0;
+			toasts.shown.length = 0;
+			await agents.say('alpha', 'blocked|Allow this command?');
+			await until(() => stub.asked.length === 1, 'the notifier to be asked');
+			assert.deepEqual(stub.asked[0], { id: address('alpha'), title: `alpha (${address('alpha')}) is blocked`, body: 'Allow this command?' });
+			await sleepQuietly();
+			assert.deepEqual(toasts.shown, []);
+		} finally {
+			focus.set(true);
+		}
+	});
+
+	test('the terminal in front, the window not focused, the setting off: told nothing anywhere, as before', async () => {
+		manager.open(address('alpha'));
+		await until(() => inFront('alpha'), 'alpha in front');
+		await setting(false);
+		focus.set(false);
+		try {
+			await agents.say('alpha', 'working');
+			await until(() => watcher.store.get(address('alpha'))?.status?.state === 'working', 'alpha working');
+			stub.asked.length = 0;
+			toasts.shown.length = 0;
+			await agents.say('alpha', 'blocked|Allow this command?');
+			await sleepQuietly();
+			assert.deepEqual(stub.asked, []);
+			assert.deepEqual(toasts.shown, []);
+		} finally {
+			focus.set(true);
+			await setting(true);
+		}
 	});
 
 	test('a killed terminal is a notification of the operating system too, with no terminal left to go to', async () => {

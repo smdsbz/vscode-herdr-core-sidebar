@@ -27,11 +27,13 @@ interface Telling {
 
 /**
  * Tells the person when the agent of a terminal attached in VS Code is done, blocked or has failed, and takes them
- * there — unless it is the terminal in front in this window, which shows it itself, whether or not the window has
- * the focus. With the setting on, it is a notification of the operating system, shown by the notifier extension on
- * the computer the person is at; a click brings VS Code to the front and opens the terminal. Without the setting, or
- * when no notification of the operating system could be shown, it is a notification of the window, closed by Dismiss,
- * by its ×, or by its time running out. A terminal that is killed is said to be closed, wherever the person is.
+ * there — unless the person is at that terminal, the one in front of a window that has the focus: it shows it
+ * itself. With the setting on, it is a notification of the operating system, shown by the notifier extension on
+ * the computer the person is at, for the terminal in front of a window that has not the focus too; a click brings
+ * VS Code to the front and opens the terminal. Without the setting, or when no notification of the operating system
+ * could be shown, it is a notification of the window, closed by Dismiss, by its ×, or by its time running out, and
+ * the terminal in front is told nothing there, whether or not the window has the focus. A terminal that is killed
+ * is said to be closed, wherever the person is.
  */
 export class TerminalNotifier implements vscode.Disposable {
 	private readonly tracker: NoticeTracker;
@@ -66,10 +68,16 @@ export class TerminalNotifier implements vscode.Disposable {
 		void vscode.commands.executeCommand('workbench.action.focusWindow').then(undefined, () => {});
 	}
 
+	/**
+	 * Tells of the change in an agent's status, unless the person is at that terminal: the one in front of a
+	 * window that has the focus shows it itself. The one in front of a window that has not the focus is told
+	 * as a notification of the operating system only, as any other terminal is: the person is not at the
+	 * window then, and the window's own message would be of no use to them.
+	 */
 	private async tell(event: EventParams): Promise<void> {
 		this.warnOfExit(event);
 		const notice = this.tracker.changed(event);
-		if (!notice || this.terminals.inFront(notice.address)) {
+		if (!notice || this.terminals.lookedAt(notice.address)) {
 			return;
 		}
 		const { address, kind } = notice;
@@ -77,7 +85,7 @@ export class TerminalNotifier implements vscode.Disposable {
 		const subject = `${terminalLabel(record, address)} (${address})`;
 		const said = record?.status?.msg;
 		const parts = noticeParts(subject, kind, said);
-		await this.raise({ subject, ...parts, message: noticeMessage(subject, kind, said), severity: kind === 'done' ? 'info' : 'warning', toTerminal: true }, address);
+		await this.raise({ subject, ...parts, message: noticeMessage(subject, kind, said), severity: kind === 'done' ? 'info' : 'warning', toTerminal: true }, address, !this.terminals.inFront(address));
 	}
 
 	/** An agent’s terminal that ended by exiting with a code other than zero: one warning that says the code, and none of what it printed. Not the one in front, which shows its end itself. */
@@ -101,11 +109,12 @@ export class TerminalNotifier implements vscode.Disposable {
 		void this.raise({ subject, title: subject, body: 'was closed.', message: closedMessage(subject), severity: 'info', toTerminal: false }, address);
 	}
 
-	/** As a notification of the operating system when the setting is on and the notifier shows one; else as one of the window. Each telling is one line of the log, saying which it was and, when no notification was shown, why. */
-	private async raise(telling: Telling, address: string): Promise<void> {
+	/** As a notification of the operating system when the setting is on and the notifier shows one; else as one of the window, unless `inWindow` says that the window is not to be told. Each telling is one line of the log, saying which it was and, when no notification was shown, why. */
+	private async raise(telling: Telling, address: string, inWindow = true): Promise<void> {
 		const outcome = !this.enabled() ? 'not shown: the setting is off' : await this.system(telling, address);
-		this.log(`${telling.subject}: ${outcome}${outcome === SHOWN ? '' : '; window message'}`);
-		if (outcome === SHOWN) {
+		const inTheWindow = outcome !== SHOWN && inWindow;
+		this.log(`${telling.subject}: ${outcome}${inTheWindow ? '; window message' : ''}`);
+		if (!inTheWindow) {
 			return;
 		}
 		const show = telling.severity === 'info' ? vscode.window.showInformationMessage : vscode.window.showWarningMessage;
