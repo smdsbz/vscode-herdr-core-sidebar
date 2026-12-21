@@ -11,3 +11,5 @@ tsconfig.json
 tsconfig.webview.json
 package-lock.json
 .gitignore
+.herdr-super-agent/**
+packages/**

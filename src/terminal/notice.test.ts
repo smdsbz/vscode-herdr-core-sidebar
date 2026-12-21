@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { closedMessage, exitedMessage, goneMessage, NoticeTracker, noticeFor, noticeMessage } from './notice';
+import { closedMessage, exitedMessage, goneMessage, NoticeTracker, noticeFor, noticeMessage, noticeParts } from './notice';
 
 /** A tracker over terminals whose status words the test sets, as the core's events would. */
 function tracked() {
@@ -90,6 +90,13 @@ test('a toast names a terminal by its name, else by its program, then says what 
 test('nothing in a toast becomes a link that runs a command', () => {
 	assert.equal(noticeMessage('claude (t7)', 'done', 'See [x](command:workbench.action.files.newUntitledFile)'), 'claude (t7) is done: See [x]\u200B(command:workbench.action.files.newUntitledFile)');
 	assert.equal(goneMessage('a](b').includes(']('), false);
+});
+
+test('for a notification of the operating system the same words split into a title and a body, as they are typed', () => {
+	assert.deepEqual(noticeParts('review (build-box/t4)', 'blocked', 'Allow this command?'), { title: 'review (build-box/t4) is blocked', body: 'Allow this command?' });
+	assert.deepEqual(noticeParts('claude (t7)', 'done', '  All tests pass \n'), { title: 'claude (t7) is done', body: 'All tests pass' });
+	assert.deepEqual(noticeParts('watch (build-box/t5)', 'error'), { title: 'watch (build-box/t5) reported an error', body: '' });
+	assert.deepEqual(noticeParts('claude (t7)', 'done', 'See [x](command:x)'), { title: 'claude (t7) is done', body: 'See [x](command:x)' });
 });
 
 test('a terminal that ended by exiting with another code says it with the code', () => {

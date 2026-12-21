@@ -154,26 +154,27 @@ With a project open, the row of another machine is folded: click it to see its s
 
 ## Notifications
 
-A terminal that is open in VS Code tells you when its agent needs you. When the status it reports to hc changes, a notification appears in the corner of the window:
+A terminal that is open in VS Code tells you when its agent needs you. When the status it reports to hc changes, a notification of the operating system appears in the corner of the screen, whatever has the focus:
 
-| The agent is now | You get | The notification reads |
-| --- | --- | --- |
-| `blocked` | A warning | `fix-login (build-box/t5) is blocked: Allow this command?` |
-| `error` | A warning | `fix-login (build-box/t5) reported an error: tests failed` |
-| `done` | An information | `fix-login (build-box/t5) is done: All tests pass` |
+| The agent is now | The notification reads, title over body |
+| --- | --- |
+| `blocked` | `fix-login (build-box/t5) is blocked` over `Allow this command?` |
+| `error` | `fix-login (build-box/t5) reported an error` over `tests failed` |
+| `done` | `fix-login (build-box/t5) is done` over `All tests pass` |
 
-It names the terminal by the name given in hc, else by the program it runs, then its address. After the colon comes what the agent reported to hc; when it said nothing, the notification ends at the status.
+It names the terminal by the name given in hc, else by the program it runs, then its address. Under the title comes what the agent reported to hc; when it said nothing, the notification is the title alone.
 
 - **Only terminals open in VS Code, and only a change.** Terminals that are just listed tell nothing. Nor does a status that stays the same, or one the terminal already had when you opened it. An agent that goes back to work and gets blocked again is news again.
 - **Nothing about the terminal that is in front.** In each window, the terminal whose tab is the one in front is told nothing there, whether or not that window has the focus: when you look at that window, the terminal itself shows what happened. A terminal that is open in that window but not in front is told there.
-- **A killed terminal is said to be closed.** When a terminal that is open in VS Code is killed, by `hc kill` or by a delete from this sidebar, its tab closes and an information says so: `fix-login (build-box/t5) was closed.` It has no button, as there is nothing left to go to, and it comes whether you are at that terminal or not. A terminal whose program ends by itself closes its tab without a word.
-- **An agent that ends with another exit code says so, once.** A terminal whose program was one of the setting's agents, ended by exiting with a code other than zero, is told wherever it was open or not: a warning reading `qoder (t9) exited with code 3.` It says the code and nothing of what the terminal printed; ending with code zero says nothing, and the terminal in front is not told, as it shows its own end. An agent typed into a plain shell is not one of these: an empty program name is no agent of its own.
-- **Go to terminal**, the first and highlighted button, brings the terminal's tab to the front, or opens the terminal again if that tab was closed. If the terminal is gone from hc by then, a notification says so instead. **Dismiss** closes the notification, as its × does.
-- **They wait while you are elsewhere.** A notification hides itself after 10 seconds (12 for a warning) once VS Code has the focus. While another window has the focus it stays on screen, and once hidden it remains in the Notification Center, behind the bell in the status bar.
+- **A killed terminal is said to be closed.** When a terminal that is open in VS Code is killed, by `hc kill` or by a delete from this sidebar, its tab closes and a notification says so: `fix-login (build-box/t5)` over `was closed.` There is nothing left to go to, and it comes whether you are at that terminal or not. A terminal whose program ends by itself closes its tab without a word.
+- **An agent that ends with another exit code says so, once.** A terminal whose program was one of the setting's agents, ended by exiting with a code other than zero, is told wherever it was open or not: a warning, `qoder (t9)` over `exited with code 3.` It says the code and nothing of what the terminal printed; ending with code zero says nothing, and the terminal in front is not told, as it shows its own end. An agent typed into a plain shell is not one of these: an empty program name is no agent of its own.
+- **Clicking the notification brings VS Code to the front and opens the terminal**: its tab to the front, or the terminal opened again if that tab was closed. If the terminal is gone from hc by then, a notification in the window says so instead. The notification has no button of its own; its close button dismisses it.
+- **It is herdr-core sidebar notifier that shows it.** This extension runs where the terminals are, and the notification has to be shown where you are: that is the notifier, a second extension installed with this one and listed beside it. On Windows it shows a toast that stays until you close or click it, silent, under the name herdr-core sidebar, and a click comes back here. On macOS it is a notification through the system's `osascript`; on Linux one through `notify-send`, which libnotify provides and which needs a graphical session. On those two a click does nothing: open the terminal from VS Code. Windows holds a notification back while a full-screen application is running or Do Not Disturb is on; it is then in the notification center only.
+- **Without the notifier, the window tells you instead.** With **herdr-core-sidebar.notifier.enable** off, and wherever no notification of the operating system could be shown, the notification is the one inside the window: **Go to terminal**, the first and highlighted button, brings the terminal's tab to the front, or opens the terminal again if that tab was closed; **Dismiss** closes the notification, as its × does. It hides itself after 10 seconds (12 for a warning) once VS Code has the focus, and once hidden it remains in the Notification Center, behind the bell in the status bar.
 
 ## Remote development
 
-In a remote window the extension runs on the remote machine, so it lists that machine's terminals. `hc` has to be installed there too: the view offers to install it there, as [above](#installing-hc). `hc` is looked up on the remote `PATH` and in its default install folder; when it lives elsewhere, set **herdr-core-sidebar.executable** in the remote settings to its full path.
+In a remote window the extension runs on the remote machine, so it lists that machine's terminals. `hc` has to be installed there too: the view offers to install it there, as [above](#installing-hc). `hc` is looked up on the remote `PATH` and in its default install folder; when it lives elsewhere, set **herdr-core-sidebar.executable** in the remote settings to its full path. The notifications are shown on this computer, wherever the terminals are: herdr-core sidebar notifier runs here, as [Notifications](#notifications) says.
 
 Pasting is as on this computer, as [under Working with the terminal](#working-with-the-terminal): text as VS Code pastes it, an image after one question, written on the remote machine where the program can read it. Copying is the same road the other way: what a program in the terminal asks to put on the clipboard reaches the clipboard of this computer, as [Copying reaches the clipboard of the machine you are at](#working-with-the-terminal) says.
 
@@ -184,6 +185,7 @@ Pasting is as on this computer, as [under Working with the terminal](#working-wi
 | `herdr-core-sidebar.executable` | empty | Path to `hc`. When empty, `hc` or `herdr-core` is looked up on `PATH`, then in hc's default install folder. |
 | `herdr-core-sidebar.agentExecutables` | `qoder`, `qwen`, `claude`, `codex`, `opencode`, `pi`, `gemini`, `copilot`, `grok`, `cursor`, `amp`, `goose` | The agent CLIs, each by the command that starts it; one that is not on PATH by the path of its executable. A terminal that runs one of them is an agent's terminal, and its line starts with that agent's mark. An agent of the list that this sidebar has no logo for shows the generic agent's glyph. New Agent Terminal offers each of them. |
 | `herdr-core-sidebar.imagePasteDirectory` | empty | Where an image pasted into a terminal of the sidebar is kept before its path is pasted: one folder for the whole machine. When empty, `herdr-core-sidebar` under the system's temporary directory. Nothing there is deleted by the extension. |
+| `herdr-core-sidebar.notifier.enable` | on | Whether the notifications of [Notifications](#notifications) are notifications of the operating system, shown by herdr-core sidebar notifier. Off, and wherever the notifier cannot show one, they are the notifications inside the window. |
 
 ## Commands
 
@@ -195,7 +197,7 @@ Pasting is as on this computer, as [under Working with the terminal](#working-wi
 
 ```sh
 npm install
-npm run compile     # or: npm run watch
+npm run compile     # or: npm run watch; the notifier under packages/notifier is built by compile too
 npm test
 npm run test:integration
 ```

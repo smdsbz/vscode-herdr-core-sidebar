@@ -61,10 +61,22 @@ export class NoticeTracker {
 
 const SAID: Record<NoticeKind, string> = { done: 'is done', blocked: 'is blocked', error: 'reported an error' };
 
-/** "name (address) is blocked: what the agent said". */
-export function noticeMessage(subject: string, kind: NoticeKind, said: string | undefined = ''): string {
+/** A notification as the operating system shows it: a line, and what comes under it. */
+export interface NoticeParts {
+	title: string;
+	body: string;
+}
+
+/** "name (address) is blocked" over what the agent said, or alone. */
+export function noticeParts(subject: string, kind: NoticeKind, said: string | undefined = ''): NoticeParts {
 	const words = said?.trim();
-	return asTyped(words ? `${subject} ${SAID[kind]}: ${words}` : `${subject} ${SAID[kind]}`);
+	return { title: `${subject} ${SAID[kind]}`, body: words ? words : '' };
+}
+
+/** "name (address) is blocked: what the agent said", as one line for a notification of the window. */
+export function noticeMessage(subject: string, kind: NoticeKind, said: string | undefined = ''): string {
+	const { title, body } = noticeParts(subject, kind, said);
+	return asTyped(body ? `${title}: ${body}` : title);
 }
 
 /** "name (address) exited with code 3." */

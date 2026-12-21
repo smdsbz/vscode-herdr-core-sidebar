@@ -3,7 +3,7 @@ import { LayoutEditor } from './hc/editor';
 import { HcWatcher } from './hc/watch';
 import { terminalDisplay } from './terminal/display';
 import { TerminalManager } from './terminal/manager';
-import { TerminalNotifier } from './terminal/notifier';
+import { TerminalNotifier, FOLLOW_COMMAND } from './terminal/notifier';
 import { PasteRelay } from './terminal/relay';
 import { HcInstaller } from './view/installer';
 import { HcMachines } from './view/machines';
@@ -39,6 +39,8 @@ export function activate(context: vscode.ExtensionContext): void {
 		vscode.commands.registerCommand('herdr-core-sidebar.addMachine', () => view.addMachine()),
 		// What clicking a row does, by address. Not in the Command Palette: it takes the address.
 		vscode.commands.registerCommand('herdr-core-sidebar.openTerminal', (address: string) => manager.open(address)),
+		// What the notifier extension runs when the person clicks a notification of the operating system.
+		vscode.commands.registerCommand(FOLLOW_COMMAND, (address: string) => notifier.followUp(address)),
 		// What the terminal's paste keys run where a paste needs relaying; in the palette only then.
 		vscode.commands.registerCommand('herdr-core-sidebar.paste', () => relay.paste()),
 		watcher.onDidChange(() => view.schedule()),

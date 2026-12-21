@@ -1,0 +1,40 @@
+{
+	"name": "herdr-core-sidebar-notifier",
+	"displayName": "herdr-core sidebar notifier",
+	"description": "Shows the notifications of herdr-core sidebar as notifications of the operating system. It is installed with herdr-core sidebar and does nothing by itself.",
+	"version": "0.5.0",
+	"publisher": "smdsbz",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/smdsbz/vscode-herdr-core-sidebar.git"
+	},
+	"icon": "icon.png",
+	"engines": {
+		"vscode": "^1.146.0"
+	},
+	"categories": [
+		"Other"
+	],
+	"keywords": [
+		"herdr",
+		"herdr-core",
+		"notification"
+	],
+	"extensionKind": [
+		"ui"
+	],
+	"api": "none",
+	"activationEvents": [
+		"onCommand:_herdr-core-sidebar-notifier.show",
+		"onUri"
+	],
+	"main": "./dist/extension.js",
+	"scripts": {
+		"vscode:prepublish": "tsc -p .",
+		"compile": "tsc -p .",
+		"typecheck": "tsc --noEmit -p .",
+		"test": "tsc -p . && node --test \"dist/*.test.js\"",
+		"vscode:uninstall": "node ./dist/uninstall.js"
+	}
+}

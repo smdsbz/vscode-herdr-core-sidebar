@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import * as vscode from 'vscode';
 import { resolveHc } from '../../hc/executable';
 import type { Terminal } from '../../hc/types';
+import { FOLLOW_COMMAND, SHOW_COMMAND } from '../../terminal/notifier';
 
 /** An hc core of this run's own, so that nothing here touches the core the person uses. */
 const SESSION = 'herdr-core-sidebar-tests';
@@ -279,6 +280,40 @@ export class Toasts {
 				this.shows[name] = show;
 			}
 		}
+	}
+}
+
+/** What the sidebar asks the notifier for. */
+export interface Asked {
+	id: string;
+	title: string;
+	body: string;
+}
+
+/** The notifier extension's command in its place: what the sidebar asks for is recorded, and answered as the test says. No helper is ever started. */
+export class NotifierStub implements vscode.Disposable {
+	readonly asked: Asked[] = [];
+	/** How to answer: shown, with a click to come back; not shown; or not at all, as when no notifier is installed. */
+	mode: 'shown' | 'not shown' | 'absent' = 'shown';
+	private readonly registration: vscode.Disposable;
+
+	constructor() {
+		this.registration = vscode.commands.registerCommand(SHOW_COMMAND, (ask: Asked): Promise<{ shown: boolean; click: boolean; error?: string }> => {
+			this.asked.push(ask);
+			if (this.mode === 'absent') {
+				return Promise.reject(new Error(`command '${SHOW_COMMAND}' not found`));
+			}
+			return Promise.resolve(this.mode === 'shown' ? { shown: true, click: true } : { shown: false, click: false, error: 'no display' });
+		});
+	}
+
+	/** What the notifier runs when the person clicks the notification. */
+	click(id: string): Thenable<unknown> {
+		return vscode.commands.executeCommand(FOLLOW_COMMAND, id);
+	}
+
+	dispose(): void {
+		this.registration.dispose();
 	}
 }
 

@@ -27,10 +27,10 @@ jobs:
           curl -fsSL https://releases.herdr.dev/core/install.sh | sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: xvfb-run -a npm run test:integration
-      - name: A pushed tag must name the version it publishes
+      - name: A pushed tag must name the version it publishes, that of both packages
         if: github.event_name == 'push'
         run: |
-          node -e "const version = require('./package.json').version; if (process.env.GITHUB_REF_NAME !== 'v' + version) { throw new Error('tag ' + process.env.GITHUB_REF_NAME + ' does not name version ' + version); }"
+          node -e "const version = require('./package.json').version; if (require('./packages/notifier/package.json').version !== version) { throw new Error('the notifier and the sidebar are not at the same version'); } if (process.env.GITHUB_REF_NAME !== 'v' + version) { throw new Error('tag ' + process.env.GITHUB_REF_NAME + ' does not name version ' + version); }"
 
   publish:
     needs: check
@@ -46,4 +46,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx @vscode/vsce publish --oidc
+      # The sidebar depends on the notifier: the Marketplace wants the dependency there first.
+      - name: Publish the notifier
+        run: npx @vscode/vsce publish --oidc
+        working-directory: packages/notifier
+      - name: Publish the sidebar
+        run: npx @vscode/vsce publish --oidc

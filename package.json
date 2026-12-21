@@ -26,6 +26,9 @@
 	"extensionKind": [
 		"workspace"
 	],
+	"extensionDependencies": [
+		"smdsbz.herdr-core-sidebar-notifier"
+	],
 	"capabilities": {
 		"untrustedWorkspaces": {
 			"supported": false
@@ -35,10 +38,13 @@
 	"main": "./dist/extension.js",
 	"scripts": {
 		"vscode:prepublish": "node esbuild.mjs --production",
-		"compile": "node esbuild.mjs",
+		"compile": "node esbuild.mjs && npm run compile:notifier",
 		"watch": "node esbuild.mjs --watch",
-		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.webview.json",
-		"test": "tsc -p tsconfig.json && node --test \"out/**/*.test.js\"",
+		"typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.webview.json && npm run typecheck:notifier",
+		"test": "tsc -p tsconfig.json && node --test \"out/**/*.test.js\" && npm run test:notifier",
+		"typecheck:notifier": "tsc --noEmit -p packages/notifier/tsconfig.json",
+		"compile:notifier": "tsc -p packages/notifier/tsconfig.json",
+		"test:notifier": "tsc -p packages/notifier/tsconfig.json && node --test \"packages/notifier/dist/*.test.js\"",
 		"test:integration": "npm run compile && tsc -p tsconfig.json && vscode-test",
 		"package": "vsce package"
 	},
@@ -176,6 +182,12 @@
 				"scope": "machine",
 				"default": "",
 				"markdownDescription": "Where an image pasted into a terminal of the sidebar is kept before its path is pasted: one folder for the whole machine. Leave empty for `herdr-core-sidebar` under the system's temporary directory. Nothing there is deleted by the extension."
+			},
+			"herdr-core-sidebar.notifier.enable": {
+				"type": "boolean",
+				"scope": "application",
+				"default": true,
+				"markdownDescription": "Tell you through a notification of the operating system, by the herdr-core sidebar notifier extension, when an agent is done, blocked or has failed. On Windows, clicking it brings VS Code to the front and opens the terminal. Off, and wherever the notifier cannot show one, the notification is the one inside the window."
 			}
 			}
 		}

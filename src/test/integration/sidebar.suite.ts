@@ -32,9 +32,13 @@ suite('herdr-core sidebar', () => {
 	suiteSetup(function () {
 		this.timeout(60000);
 		toasts.record();
-		return Agents.start({ alpha: 'working', beta: 'blocked|Need your approval', gamma: 'working', racing: 'working' }).then((started) => {
-			agents = started;
-		});
+		// The notifications of this suite are the window's own: the notifier's way is the suite of its own.
+		return vscode.workspace.getConfiguration('herdr-core-sidebar')
+			.update('notifier.enable', false, vscode.ConfigurationTarget.Global)
+			.then(() => Agents.start({ alpha: 'working', beta: 'blocked|Need your approval', gamma: 'working', racing: 'working' }))
+			.then((started) => {
+				agents = started;
+			});
 	});
 
 	suiteTeardown(function () {
