@@ -20,6 +20,8 @@ suite('a notification of the operating system', () => {
 	let notifier: TerminalNotifier;
 	const toasts = new Toasts(vscode.window);
 	const stub = new NotifierStub();
+	/** What the notifier wrote to the extension's log, one line per telling. */
+	const lines: string[] = [];
 	const address = (name: string): string => agents.address[name];
 
 	suiteSetup(function () {
@@ -31,7 +33,7 @@ suite('a notification of the operating system', () => {
 				agents = started;
 				watcher = new HcWatcher(() => {});
 				manager = new TerminalManager(watcher, () => terminalDisplay({ fg: null, bg: null, cursor: null }), () => {});
-				notifier = new TerminalNotifier(watcher, manager);
+				notifier = new TerminalNotifier(watcher, manager, (line) => lines.push(line));
 				watcher.start();
 				return until(() => watcher.state.kind === 'ready', 'the core');
 			});
@@ -61,6 +63,7 @@ suite('a notification of the operating system', () => {
 		await until(() => inFront('beta'), 'beta in front');
 		stub.asked.length = 0;
 		toasts.shown.length = 0;
+		lines.length = 0;
 		await agents.say('alpha', 'blocked|Allow this command?');
 		await until(() => stub.asked.length === 1, 'the notifier to be asked');
 		assert.deepEqual(stub.asked[0], { id: address('alpha'), title: `alpha (${address('alpha')}) is blocked`, body: 'Allow this command?' });
@@ -69,6 +72,7 @@ suite('a notification of the operating system', () => {
 		assert.deepEqual(stub.asked[1], { id: address('alpha'), title: `alpha (${address('alpha')}) is done`, body: 'All good' });
 		await sleepQuietly();
 		assert.deepEqual(toasts.shown, []);
+		assert.deepEqual(lines, [`alpha (${address('alpha')}): notification of the operating system shown`, `alpha (${address('alpha')}): notification of the operating system shown`]);
 	});
 
 	test('the click on it brings the terminal to the front, and opens it again once its tab was closed', async () => {
@@ -111,6 +115,7 @@ suite('a notification of the operating system', () => {
 		await until(() => toasts.shown.length === 1, 'the notification in the window');
 		assert.equal(stub.asked.at(-1)?.id, address('alpha'));
 		assert.deepEqual(toasts.shown[0], { kind: 'warning', message: `alpha (${address('alpha')}) is blocked: Allow this command?`, buttons: [GO_TO_TERMINAL, DISMISS] });
+		assert.equal(lines.at(-1), `alpha (${address('alpha')}): not shown: the notifier answered shown=false: no display; window message`);
 		toasts.answer = undefined;
 		choose?.(GO_TO_TERMINAL);
 		await until(() => inFront('alpha'), 'alpha in front');

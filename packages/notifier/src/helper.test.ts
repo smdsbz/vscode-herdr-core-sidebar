@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { helperFor, idFromQuery, type Ask } from './helper';
+import { described, helperFor, idFromQuery, SHOW_COMMAND, type Ask } from './helper';
 
 const ask: Ask = { id: 'build-box/t5', title: 'fix-login (build-box/t5) is blocked', body: 'Allow this command?' };
 const options = { script: 'C:\\x\\toast.ps1', icon: 'C:\\x\\icon.png', scheme: 'vscode', env: {} as NodeJS.ProcessEnv };
@@ -49,6 +51,23 @@ test('Linux is notify-send with an empty body left out, and nothing without a di
 
 test('another platform has no helper', () => {
 	assert.equal(helperFor('freebsd', ask, options), undefined);
+});
+
+test('the command is the one the sidebar runs, and the manifest activates on it', () => {
+	// The two extensions name it in their own code; the integration suite's stub takes the sidebar's, so a
+	// difference between the two is seen only where the sidebar asks the notifier for real.
+	const manifest = JSON.parse(readFileSync(join(__dirname, '..', 'package.json'), 'utf8')) as { activationEvents: string[] };
+	assert.equal(SHOW_COMMAND, '_herdr-core-sidebar-notifier.show');
+	assert.ok(manifest.activationEvents.includes(`onCommand:${SHOW_COMMAND}`));
+});
+
+test('the log names the helper and its arguments, with the body by its length only', () => {
+	const windows = helperFor('win32', ask, options);
+	assert.ok(windows);
+	const request = windows.args.at(-1)?.length ?? 0;
+	assert.equal(described(windows, ask), `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File C:\\x\\toast.ps1 -Ask <argument of ${request} characters>`);
+	assert.equal(described(helperFor('darwin', ask, options)!, ask), '/usr/bin/osascript -e on run argv -e display notification (item 2 of argv) with title (item 1 of argv) -e end run fix-login (build-box/t5) is blocked <body of 19 characters>');
+	assert.equal(described(helperFor('linux', ask, { ...options, env: { DISPLAY: ':0' } })!, ask), 'notify-send --app-name herdr-core sidebar -- fix-login (build-box/t5) is blocked <body of 19 characters>');
 });
 
 test('the address comes back from the URI a click opens, whatever it holds', () => {

@@ -8,6 +8,8 @@ import { closedMessage, exitedMessage, goneMessage, noticeMessage, noticeParts, 
 
 const DISMISS = 'Dismiss';
 const GO_TO_TERMINAL = 'Go to terminal';
+/** What the log says when the notifier extension showed the notification. */
+const SHOWN = 'notification of the operating system shown';
 /** The notifier extension's command, run from here wherever this extension runs: VS Code routes it to the extension host the notifier runs in, the person's own. */
 export const SHOW_COMMAND = '_herdr-core-sidebar-notifier.show';
 /** This extension's command that the notifier runs when the person clicks the notification. */
@@ -38,6 +40,7 @@ export class TerminalNotifier implements vscode.Disposable {
 	constructor(
 		private readonly watcher: HcWatcher,
 		private readonly terminals: TerminalManager,
+		private readonly log: (message: string) => void = () => {},
 	) {
 		this.tracker = new NoticeTracker((address) => watcher.store.get(address)?.status?.state);
 		this.disposables = [
@@ -98,9 +101,11 @@ export class TerminalNotifier implements vscode.Disposable {
 		void this.raise({ subject, title: subject, body: 'was closed.', message: closedMessage(subject), severity: 'info', toTerminal: false }, address);
 	}
 
-	/** As a notification of the operating system when the setting is on and the notifier shows one; else as one of the window. */
+	/** As a notification of the operating system when the setting is on and the notifier shows one; else as one of the window. Each telling is one line of the log, saying which it was and, when no notification was shown, why. */
 	private async raise(telling: Telling, address: string): Promise<void> {
-		if (this.enabled() && (await this.system(telling, address))) {
+		const outcome = !this.enabled() ? 'not shown: the setting is off' : await this.system(telling, address);
+		this.log(`${telling.subject}: ${outcome}${outcome === SHOWN ? '' : '; window message'}`);
+		if (outcome === SHOWN) {
 			return;
 		}
 		const show = telling.severity === 'info' ? vscode.window.showInformationMessage : vscode.window.showWarningMessage;
@@ -114,13 +119,13 @@ export class TerminalNotifier implements vscode.Disposable {
 		return vscode.workspace.getConfiguration('herdr-core-sidebar').get<boolean>('notifier.enable', true);
 	}
 
-	/** Whether the notifier extension showed it. When there is none to answer, or it answers nothing, nothing was shown. */
-	private async system(parts: NoticeParts, address: string): Promise<boolean> {
+	/** Whether the notifier extension showed it: `SHOWN` when it did, else why it did not. When there is none to answer, or it answers nothing, nothing was shown. */
+	private async system(parts: NoticeParts, address: string): Promise<string> {
 		try {
-			const answer = await vscode.commands.executeCommand<{ shown?: boolean }>(SHOW_COMMAND, { id: address, title: parts.title, body: parts.body });
-			return answer?.shown === true;
-		} catch {
-			return false;
+			const answer = await vscode.commands.executeCommand<{ shown?: boolean; error?: string }>(SHOW_COMMAND, { id: address, title: parts.title, body: parts.body });
+			return answer?.shown === true ? SHOWN : `not shown: the notifier answered shown=false: ${answer?.error ?? 'nothing'}`;
+		} catch (error) {
+			return `not shown: ${error instanceof Error ? error.message : String(error)}`;
 		}
 	}
 

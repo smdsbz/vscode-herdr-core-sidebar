@@ -17,7 +17,7 @@ export function activate(context: vscode.ExtensionContext): void {
 	const display = () => terminalDisplay(theme.facts);
 	const watcher = new HcWatcher(log);
 	const manager = new TerminalManager(watcher, display, log);
-	const notifier = new TerminalNotifier(watcher, manager);
+	const notifier = new TerminalNotifier(watcher, manager, log);
 	const editor = new LayoutEditor(watcher, display, log);
 	const machines = new HcMachines(watcher);
 	const installer = new HcInstaller(() => watcher.refresh(), log);

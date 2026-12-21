@@ -13,8 +13,8 @@ export interface Answer {
 }
 
 export const EXTENSION_ID = 'smdsbz.herdr-core-sidebar-notifier';
-/** The command herdr-core sidebar runs, in whatever extension host it runs itself; VS Code routes it to this extension's. */
-export const SHOW_COMMAND = `_${EXTENSION_ID}.show`;
+/** The command herdr-core sidebar runs, in whatever extension host it runs itself; VS Code routes it to this extension's. As the manifest's activation event and the sidebar name it, without the publisher. */
+export const SHOW_COMMAND = '_herdr-core-sidebar-notifier.show';
 /** The command this extension runs when the person clicks the notification; herdr-core sidebar registers it. */
 export const FOLLOW_COMMAND = '_herdr-core-sidebar.openFromNotification';
 /** What Windows calls this extension when it shows a notification: registered under this name in the user's registry. */
@@ -80,6 +80,14 @@ export function helperFor(platform: NodeJS.Platform, ask: Ask, options: HelperOp
 /** The address a notification was about, as its click hands it back. */
 export function idFromQuery(query: string): string | undefined {
 	return new URLSearchParams(query).get('id') ?? undefined;
+}
+
+/** An argument this long is the Windows request, which holds the body in base64. */
+const REQUEST_LENGTH = 120;
+
+/** The helper's command line as the log shows it: the body's length where its text would be, and the request's. */
+export function described(helper: Helper, ask: Ask): string {
+	return [helper.file, ...helper.args.map((arg) => (arg === ask.body ? `<body of ${arg.length} characters>` : arg.length > REQUEST_LENGTH ? `<argument of ${arg.length} characters>` : arg))].join(' ');
 }
 
 function launchUri(scheme: string, id: string): string {
