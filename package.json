@@ -2,7 +2,7 @@
 	"name": "herdr-core-sidebar",
 	"displayName": "herdr-core sidebar",
 	"description": "Pick a herdr-core terminal in the sidebar and enter it as a VS Code terminal.",
-	"version": "0.5.0",
+	"version": "1.0.0",
 	"workspaces": [
 		"packages/*"
 	],
@@ -158,40 +158,40 @@
 					"default": "",
 					"markdownDescription": "Path to the `hc` executable. Leave empty to look for `hc` / `herdr-core` on PATH, then in herdr-core's default install folder."
 				},
-			"herdr-core-sidebar.agentExecutables": {
-				"type": "array",
-				"items": {
-					"type": "string"
+				"herdr-core-sidebar.agentExecutables": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					},
+					"scope": "machine",
+					"default": [
+						"qoder",
+						"qwen",
+						"claude",
+						"codex",
+						"opencode",
+						"pi",
+						"gemini",
+						"copilot",
+						"grok",
+						"cursor",
+						"amp",
+						"goose"
+					],
+					"markdownDescription": "The agent CLIs, each by the command that starts it; one that is not on PATH by the path of its executable. A terminal that runs one of them is an agent's terminal, and its line starts with that agent's mark. New Agent Terminal offers each of them."
 				},
-				"scope": "machine",
-				"default": [
-					"qoder",
-					"qwen",
-					"claude",
-					"codex",
-					"opencode",
-					"pi",
-					"gemini",
-					"copilot",
-					"grok",
-					"cursor",
-					"amp",
-					"goose"
-				],
-				"markdownDescription": "The agent CLIs, each by the command that starts it; one that is not on PATH by the path of its executable. A terminal that runs one of them is an agent's terminal, and its line starts with that agent's mark. New Agent Terminal offers each of them."
-			},
-			"herdr-core-sidebar.imagePasteDirectory": {
-				"type": "string",
-				"scope": "machine",
-				"default": "",
-				"markdownDescription": "Where an image pasted into a terminal of the sidebar is kept before its path is pasted: one folder for the whole machine. Leave empty for `herdr-core-sidebar` under the system's temporary directory. Nothing there is deleted by the extension."
-			},
-			"herdr-core-sidebar.notifier.enable": {
-				"type": "boolean",
-				"scope": "application",
-				"default": true,
-				"markdownDescription": "Tell you through a notification of the operating system, by the herdr-core sidebar notifier extension, when an agent is done, blocked or has failed. On Windows, clicking it brings VS Code to the front and opens the terminal. Off, and wherever the notifier cannot show one, the notification is the one inside the window."
-			}
+				"herdr-core-sidebar.imagePasteDirectory": {
+					"type": "string",
+					"scope": "machine",
+					"default": "",
+					"markdownDescription": "Where an image pasted into a terminal of the sidebar is kept before its path is pasted: one folder for the whole machine. Leave empty for `herdr-core-sidebar` under the system's temporary directory. Nothing there is deleted by the extension."
+				},
+				"herdr-core-sidebar.notifier.enable": {
+					"type": "boolean",
+					"scope": "application",
+					"default": true,
+					"markdownDescription": "Tell you through a notification of the operating system, by the herdr-core sidebar notifier extension, when an agent is done, blocked or has failed. On Windows, clicking it brings VS Code to the front and opens the terminal. Off, and wherever the notifier cannot show one, the notification is the one inside the window."
+				}
 			}
 		}
 	}
