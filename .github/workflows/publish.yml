@@ -34,6 +34,8 @@ jobs:
 
   publish:
     needs: check
+    # A manual run is for the check before a release and must not publish.
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: read
