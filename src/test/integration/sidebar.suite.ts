@@ -149,6 +149,19 @@ suite('herdr-core sidebar', () => {
 			toasts.answer = undefined;
 		});
 
+		test('asks before an image is written with Copy as its only button, the modal bringing its own Cancel', async () => {
+			manager.open(agents.address.alpha);
+			await until(() => attached('alpha').length === 1, 'alpha as a VS Code terminal');
+			toasts.shown.length = 0;
+			await manager.pasteImages(agents.address.alpha, [{ mime: 'image/png', data: Buffer.from('an image').toString('base64') }]);
+			assert.equal(toasts.shown.length, 1);
+			assert.equal(toasts.shown[0].kind, 'info');
+			const [options, ...buttons] = toasts.shown[0].buttons as unknown[];
+			assert.deepEqual(options, { modal: true });
+			assert.deepEqual(buttons, ['Copy']);
+			toasts.shown.length = 0;
+		});
+
 		test('asks hc for the scrollback that VS Code itself keeps, and never below zero', async () => {
 			const setting = vscode.workspace.getConfiguration('terminal.integrated');
 			const asked: { terminal: string; history: number }[] = [];

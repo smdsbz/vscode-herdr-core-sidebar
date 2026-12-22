@@ -155,7 +155,7 @@ export class TerminalManager implements vscode.Disposable {
 		const folder = pasteFolder(vscode.workspace.getConfiguration('herdr-core-sidebar').get<string>('imagePasteDirectory'));
 		const where = machine === null ? folder : `${folder} on this machine, then hc's files folder for ${address} on ${machine}`;
 		const asked = question(written.map((image) => image.bytes.length), machine ?? hostname(), where, this.nameOf(address));
-		const choice = await vscode.window.showInformationMessage(asked.message, { modal: true }, asked.copy, asked.cancel);
+		const choice = await vscode.window.showInformationMessage(asked.message, { modal: true }, asked.copy);
 		if (choice !== asked.copy) {
 			this.log(`paste into ${address}: not copied, nothing written`);
 			session.terminal.show();
