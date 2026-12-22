@@ -114,12 +114,24 @@ reduceMotion: 'on' | 'auto' | 'off';
 	machines: MachineView[];
 }
 
+/** The screen of one boxed terminal, as `terminal.read` returned it last, at the size the terminal itself is. */
+export interface OverviewShot {
+	address: string;
+	/** The visible screen as text: the rows of the screen, soft wraps joined. */
+	text: string;
+	cols: number;
+	rows: number;
+}
+
 /** `opened`: the view became visible again. The webview is kept while the view is hidden, so what is to hold for one opening only starts over when it is told. `readClipboard`: the images on the clipboard, which only the webview can read, as it runs where the clipboard is. */
-export type ToWebviewMessage = { type: 'state'; state: ViewState } | { type: 'theme' } | { type: 'opened' } | { type: 'readClipboard' };
+/** `overview`: the screens of the boxes on screen, read again every few seconds. */
+export type ToWebviewMessage = { type: 'state'; state: ViewState } | { type: 'theme' } | { type: 'opened' } | { type: 'readClipboard' } | { type: 'overview'; shots: OverviewShot[] };
 
 /** What the sidebar asks for. A change names its place so it lands on the right machine. */
 export type FromWebviewMessage =
 	| { type: 'open'; address: string }
+	/** The boxes on screen now, so only their screens are read. */
+	| { type: 'watchOverviews'; addresses: string[] }
 	/** Closes the VS Code terminal of a core terminal; the core terminal keeps running. */
 	| { type: 'detach'; address: string }
 	| { type: 'refresh' }

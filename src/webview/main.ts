@@ -169,6 +169,9 @@ let last: ViewState | null = null;
 /** What the person folded or unfolded by hand, by the key of the machine or the space. It wins over what the open project would have, and lasts only until the view is opened again. */
 const byHand = new Map<string, boolean>();
 
+/** The overview of each boxed terminal: its screen as `terminal.read` returned it last. */
+const overviews = new Map<string, { text: string; cols: number; rows: number }>();
+
 /** Whether a machine or a space is folded: as the person left it, else folded unless the open project is related to it. */
 function isFolded(key: string, related: boolean): boolean {
 	return byHand.get(key) ?? !related;
@@ -474,13 +477,119 @@ function level(glyph: Glyph): SVGSVGElement {
 	return node;
 }
 
+/** The boxes on screen now, told to the extension so it reads only their screens. */
+const shownBoxes = new Set<string>();
+let tellingBoxes: number | undefined;
+const seenBoxes = new IntersectionObserver((entries) => {
+	for (const entry of entries) {
+		const address = (entry.target as HTMLElement).dataset.address;
+		if (!address) {
+			continue;
+		}
+		if (entry.isIntersecting) {
+			shownBoxes.add(address);
+		} else {
+			shownBoxes.delete(address);
+		}
+	}
+	if (tellingBoxes === undefined) {
+		tellingBoxes = window.setTimeout(() => {
+			tellingBoxes = undefined;
+			post({ type: 'watchOverviews', addresses: [...shownBoxes, 'DEBUG-IO-FIRED'] });
+		}, 200);
+	}
+});
+
+/** A box that changed size draws its overview again at the size it has now: the screen keeps its own shape, the box crops it. */
+const resizedBoxes = new ResizeObserver((entries) => {
+	for (const entry of entries) {
+		const self = entry.target as HTMLElement;
+		const paper = self.classList.contains('paper') ? self : self.querySelector<HTMLElement>('.paper');
+		const box = paper?.parentElement ?? null;
+		if (paper && box) {
+			fitPaper(box, paper);
+		}
+	}
+});
+
+/**
+ * Scales the paper from its bottom-left corner. It fills the box in one direction — the crop lands on a whole
+ * row or column, so no half-drawn row peeks out — but a miniature never grows past half the name's height: it
+ * is the second thing you read, never the first. The order is name, overview, folder line: when the folder
+ * line would squeeze the miniature under two rows, the line steps aside; when even two rows would not fit,
+ * the miniature is not drawn at all and the box is today's box.
+ */
+function fitPaper(box: HTMLElement, paper: HTMLElement): void {
+	const pane = box.parentElement;
+	if (!pane) {
+		return;
+	}
+	const height = Math.max(1, paper.offsetHeight);
+	const width = Math.max(1, paper.offsetWidth);
+	// 名字 > 概览 > 副行：先按今天的排布试；概览放不下封顶后的两行时，副行让位再试；两行都放不下就不画。
+	pane.classList.remove('slim');
+	let area = box.clientHeight;
+	const fit = (a: number): number => {
+		const byHeight = a / height >= box.clientWidth / width;
+		let scale = Math.min(byHeight ? a / height : box.clientWidth / width, 0.5);
+		if (!byHeight) {
+			const rows = Math.max(2, Math.ceil(a / (scale * 15)));
+			scale = a / (rows * 15);
+		}
+		return scale;
+	};
+	const fitsAt = (a: number, s: number): boolean => {
+		const byHeight = a / height >= box.clientWidth / width;
+		return byHeight ? height / 15 >= 2 : a / (s * 15) >= 2;
+	};
+	let scale = fit(area);
+	let fits = fitsAt(area, scale);
+	if (!fits && pane.querySelector(String.raw`.sub`)) {
+		pane.classList.add('slim');
+		area = box.clientHeight;
+		scale = fit(area);
+		fits = fitsAt(area, scale);
+		if (!fits) {
+			pane.classList.remove('slim');
+			scale = fit(area);
+		}
+	}
+	box.classList.toggle('off', !fits);
+	paper.style.transform = `scale(${scale})`;
+}
+
+/** The overview in a box: the screen as text, as wide and as tall as the terminal itself is, behind the label. */
+function screenPart(address: string): Part {
+	return {
+		key: 'screen',
+		tag: 'div',
+		className: 'screen',
+		signature: JSON.stringify(overviews.get(address) ?? null),
+		set: (node) => {
+			const read = overviews.get(address);
+			const paper = node.querySelector<HTMLElement>('.paper');
+			if (!read || !paper) {
+				return;
+			}
+			paper.textContent = read.text;
+			paper.style.width = `${Math.max(1, read.cols)}ch`;
+			paper.dataset.cols = String(Math.max(1, read.cols));
+			paper.style.height = `${read.rows * 15}px`;
+			resizedBoxes.observe(node);
+			resizedBoxes.observe(paper);
+			fitPaper(node, paper);
+		},
+		children: () => [{ key: 'paper', tag: 'div', className: 'paper' }],
+	};
+}
+
 /** A pane of a thumbnail. One the document gives no id, or one that is not a terminal, is known by its place. */
 function panePart(pane: PaneView, at: number): Part {
 	return {
 		key: `${pane.paneId ?? at}:${pane.address === null ? 'other' : 'terminal'}`,
 		tag: pane.address === null ? 'div' : 'button',
 		className: 'pane',
-signature: JSON.stringify([pane.x, pane.y, pane.w, pane.h, pane.address, pane.paneId, pane.tooltip, pane.open, pane.live, pane.kept]),
+signature: JSON.stringify([pane.x, pane.y, pane.w, pane.h, pane.address, pane.paneId, pane.tooltip, pane.open, pane.live, pane.kept, pane.address === null ? null : overviews.get(pane.address) ?? null]),
 		set: (node) => {
 			node.style.left = pct(pane.x);
 			node.style.top = pct(pane.y);
@@ -489,6 +598,8 @@ signature: JSON.stringify([pane.x, pane.y, pane.w, pane.h, pane.address, pane.pa
 			node.title = pane.tooltip;
 			if (pane.address !== null) {
 				node.dataset.address = pane.address;
+				seenBoxes.observe(node);
+				resizedBoxes.observe(node);
 			}
 			if (pane.paneId !== null) {
 				node.dataset.pane = pane.paneId;
@@ -500,6 +611,7 @@ signature: JSON.stringify([pane.x, pane.y, pane.w, pane.h, pane.address, pane.pa
 		children: () => [
 { key: 'head', tag: 'span', className: 'head', children: () => [...(pane.address === null ? [] : [statusPart(pane)]), textPart('label', 'label', pane.label)] },
 			...(pane.sub ? [textPart('sub', 'sub', pane.sub)] : []),
+...(pane.address !== null ? [screenPart(pane.address)] : []),
 		],
 	};
 }
@@ -1014,6 +1126,13 @@ window.addEventListener('message', (event: MessageEvent<ToWebviewMessage>) => {
 		// The page was kept while the view was hidden: what held for the opening before ends here, as a remount once ended it.
 		byHand.clear();
 		hideMenu();
+	} else if (message.type === 'overview') {
+		for (const read of message.shots) {
+			overviews.set(read.address, read);
+		}
+		if (last) {
+			render(last);
+		}
 	} else if (message.type === 'theme') {
 		post({ type: 'theme', facts: readTheme() });
 	} else if (message.type === 'readClipboard') {

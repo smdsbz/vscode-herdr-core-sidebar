@@ -9,6 +9,7 @@ import type { TerminalManager } from '../terminal/manager';
 import type { HcWatcher } from '../hc/watch';
 import { SidebarActions, type MachineTools } from './actions';
 import { buildMachines, projectLine, type ScopeFolder } from './model';
+import { OverviewPoller } from './overview';
 import type { HcInstaller } from './installer';
 import type { FromWebviewMessage, ThemeFacts, ToWebviewMessage, ViewState } from './protocol';
 
@@ -23,6 +24,7 @@ export class TerminalsView implements vscode.WebviewViewProvider {
 	private timer: NodeJS.Timeout | undefined;
 	private last: ViewState | null = null;
 	private readonly actions: SidebarActions;
+	private readonly overviews: OverviewPoller;
 	private clipboardRead: Promise<{ mime: string; data: string }[]> | null = null;
 	private clipboardDone: ((images: { mime: string; data: string }[]) => void) | null = null;
 	private clipboardTimer: NodeJS.Timeout | undefined;
@@ -40,6 +42,16 @@ export class TerminalsView implements vscode.WebviewViewProvider {
 		private readonly log: (message: string) => void,
 	) {
 		this.actions = new SidebarActions(editor, watcher.layoutDocs, () => this.last, installer, machines);
+		this.overviews = new OverviewPoller(
+			watcher,
+			(message) => {
+				void this.view?.webview.postMessage(message);
+				// 概览可能在首次 state 之前到达：补一次 state，webview 才会画
+				this.schedule();
+			},
+			() => this.view?.visible ?? false,
+			(message) => this.log(message),
+		);
 	}
 
 	resolveWebviewView(view: vscode.WebviewView): void {
@@ -113,6 +125,7 @@ export class TerminalsView implements vscode.WebviewViewProvider {
 			clearTimeout(this.timer);
 		}
 		this.finishClipboard([]);
+		this.overviews.dispose();
 		this.view = null;
 		this.last = null;
 	}
@@ -172,6 +185,9 @@ reduceMotion: reduceMotion(),
 				break;
 			case 'refresh':
 				this.watcher.refresh();
+				break;
+			case 'watchOverviews':
+				this.overviews.watch(message.addresses);
 				break;
 			case 'ready':
 				// The webview's script just started (or started again after being remounted): it has no list yet.

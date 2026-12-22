@@ -136,6 +136,11 @@ export class HcWatcher {
 		return this.connection.call<T>(method, params);
 	}
 
+	/** Whether the core we talk to offers an RPC method. */
+	hasMethod(method: string): boolean {
+		return this.connection?.hello.methods.includes(method) ?? false;
+	}
+
 	changed(): void {
 		this.changeEmitter.fire();
 	}

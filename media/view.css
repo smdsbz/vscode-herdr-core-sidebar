@@ -385,7 +385,7 @@ button.pane {
 	cursor: pointer;
 }
 
-button.pane:hover,
+button.pane:hover:not(:has(> .screen:not(.off))),
 button.pane:focus-visible {
 	background: var(--vscode-list-hoverBackground);
 	box-shadow: inset 0 0 0 1px var(--vscode-focusBorder);
@@ -434,6 +434,44 @@ button.pane:focus-visible {
 	.pane .sub {
 		display: none;
 	}
+}
+
+/* The overview in a box: that terminal's screen as it last was, read as text, at the size the terminal itself is and scaled till it fills its place one way. The whole box takes the terminal's own background from the workbench theme — one colour from the name down to the last row, no seam — and the screen lives inside the box's padding, so the border, the corners and the box's ring stay where they are. */
+.pane:has(> .screen:not(.off)) {
+	background: var(--vscode-terminal-background, var(--vscode-editorWidget-background));
+	color: var(--vscode-terminal-foreground, var(--vscode-foreground));
+}
+
+.pane .screen {
+	position: relative;
+	flex: 1 1 auto;
+	min-height: 0;
+	margin-top: 7px;
+	overflow: hidden;
+}
+
+.pane .paper {
+	position: absolute;
+	left: 0;
+	bottom: 0;
+	transform-origin: left bottom;
+	display: flex;
+	overflow: hidden;
+	flex-direction: column;
+	justify-content: flex-end;
+	white-space: pre-wrap;
+	font-family: var(--vscode-terminal-font-family, monospace);
+	font-size: 12px;
+	line-height: 15px;
+}
+
+/* The folder line steps aside when the miniature needs its room: name, overview, folder line, in that order. The paper of a box whose overview is off stays measurable but unseen, so it comes back when the box grows. */
+.pane.slim > .sub {
+	display: none;
+}
+
+.pane .screen.off > .paper {
+	visibility: hidden;
 }
 
 .rows {
