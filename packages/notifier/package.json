@@ -27,6 +27,7 @@
 	"api": "none",
 	"activationEvents": [
 		"onCommand:_herdr-core-sidebar-notifier.show",
+		"onCommand:_herdr-core-sidebar-notifier.clipboardFiles",
 		"onUri"
 	],
 	"main": "./dist/extension.js",

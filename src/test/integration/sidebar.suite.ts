@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { suite, suiteSetup, suiteTeardown, test } from 'mocha';
 import * as vscode from 'vscode';
 import { terminalDisplay } from '../../terminal/display';
 import { TerminalManager } from '../../terminal/manager';
 import { TerminalNotifier } from '../../terminal/notifier';
 import { HcTerminalPty } from '../../terminal/pty';
+import { pastePaths } from '../../terminal/paste';
 import { HcWatcher } from '../../hc/watch';
 import { HcConnection } from '../../hc/connection';
 import { findPaneOfTerminal, findSpace, findTab, spacesOf, tabsOf, terminalsOf } from '../../hc/document';
@@ -160,6 +163,48 @@ suite('herdr-core sidebar', () => {
 			assert.deepEqual(options, { modal: true });
 			assert.deepEqual(buttons, ['Copy']);
 			toasts.shown.length = 0;
+		});
+
+		test('files of this machine are pasted as their paths without a question, nothing written', async () => {
+			const folder = mkdtempSync(join(tmpdir(), 'herdr-paste-files-'));
+			const address = await agents.program(folder, "printf 'started\\n'; cat > pasted-files.txt");
+			// A pty of our own, not the manager's: its first output proves the attach, and its paste is what the program certainly receives. In this window the terminals' own ptys are not relied on.
+			const pty = new HcTerminalPty(watcher, address, 0, () => terminalDisplay({ fg: null, bg: null, cursor: null }), 'paste-files');
+			let shown = '';
+			pty.onDidWrite((text) => (shown += text));
+			try {
+				pty.open(undefined);
+				await until(() => shown.includes('started'), 'the program through its own pty', 15000);
+				toasts.shown.length = 0;
+				const files = [
+					{ path: 'C:\\reports\\a.pdf', bytes: 1 },
+					{ path: 'C:\\my files\\b.txt', bytes: 2 },
+				];
+				await manager.pasteFiles(address, files, 1);
+				pty.paste(pastePaths(files.map((file) => file.path)));
+				// The tty is in canonical mode and cat writes by the line: the paste is echoed (which is itself the proof that the input arrived) and written only once a line ends.
+				pty.handleInput('\r');
+				await until(() => shown.includes('a.pdf'), 'the input to be echoed', 15000);
+				await until(() => {
+					try {
+						return readFileSync(join(folder, 'pasted-files.txt'), 'utf8').includes('a.pdf');
+					} catch {
+						return false;
+					}
+				}, 'the pasted paths to reach the program');
+				const pasted = readFileSync(join(folder, 'pasted-files.txt'), 'utf8');
+				assert.match(pasted, /C:\\reports\\a\.pdf/);
+				assert.match(pasted, /"C:\\my files\\b\.txt"/);
+				assert.equal(toasts.shown.length, 0);
+			} finally {
+				pty.close();
+				manager.detach(address);
+				try {
+					rmSync(folder, { recursive: true, force: true });
+				} catch {
+					// the program may still hold the folder; the suite's teardown ends it
+				}
+			}
 		});
 
 		test('asks hc for the scrollback that VS Code itself keeps, and never below zero', async () => {

@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import * as vscode from 'vscode';
+import { CLIPBOARD_COMMAND, readClipboardFiles, type ClipboardFilesAnswer } from './clipboard';
 import { described, FOLLOW_COMMAND, helperFor, idFromQuery, SHOW_COMMAND, type Answer, type Ask, type Helper } from './helper';
 
 /** How long the helper may take to show a notification and answer; then it is ended and the notification counts as not shown. */
@@ -18,6 +19,7 @@ export function activate(context: vscode.ExtensionContext): void {
 	context.subscriptions.push(
 		channel,
 		vscode.commands.registerCommand(SHOW_COMMAND, (ask: Ask): Promise<Answer> => show(ask, { script, icon, scheme, env: process.env }, log)),
+		vscode.commands.registerCommand(CLIPBOARD_COMMAND, (): Promise<ClipboardFilesAnswer> => readClipboardFiles(log)),
 		// The click on a Windows notification opens this URI; VS Code brings its window to the front and hands the URI over.
 		vscode.window.registerUriHandler({
 			handleUri: (uri) => {

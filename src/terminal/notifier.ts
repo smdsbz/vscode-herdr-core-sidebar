@@ -10,6 +10,8 @@ const DISMISS = 'Dismiss';
 const GO_TO_TERMINAL = 'Go to terminal';
 /** What the log says when the notifier extension showed the notification. */
 const SHOWN = 'notification of the operating system shown';
+/** The notifier extension's command that reads the shell clipboard's files on the person's machine, run from here wherever this extension runs: VS Code routes it to the notifier's host, and its answer carries the files. */
+export const CLIPBOARD_COMMAND = '_herdr-core-sidebar-notifier.clipboardFiles';
 /** The notifier extension's command, run from here wherever this extension runs: VS Code routes it to the extension host the notifier runs in, the person's own. */
 export const SHOW_COMMAND = '_herdr-core-sidebar-notifier.show';
 /** This extension's command that the notifier runs when the person clicks the notification. */

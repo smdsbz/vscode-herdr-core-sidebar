@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { Buffer } from 'node:buffer';
 import { hostname } from 'node:os';
+import { basename } from 'node:path';
 import type { Display } from '../hc/connection';
 import { terminalName } from '../hc/names';
 import { homeFolder } from '../hc/paths';
@@ -8,7 +9,7 @@ import { SeenLog } from '../hc/seen';
 import type { EventParams } from '../hc/store';
 import { SEEN_LABEL, machineOf, type Terminal } from '../hc/types';
 import type { HcWatcher } from '../hc/watch';
-import { pasteFolder, putBeside, question, writePastedImage } from './paste';
+import { fileQuestion, pasteFolder, pastePaths, putBeside, question, writePastedImage, type FileOnDisk } from './paste';
 import { HcTerminalPty } from './pty';
 
 interface Session {
@@ -168,6 +169,47 @@ export class TerminalManager implements vscode.Disposable {
 		}
 		this.log(`paste into ${address}: ${paths.join(' ')}`);
 		session.pty.paste(paths.join(' '));
+		session.terminal.show();
+	}
+
+	/**
+	 * Relays the shell clipboard's files pasted into that terminal: for a machine added over ssh it asks
+	 * first, sends each file beside the terminal and pastes their landed paths; for this machine the paths
+	 * are pasted as they are, asked of nobody, since nothing is written. Nothing is delivered unless the
+	 * person chooses Copy.
+	 */
+	async pasteFiles(address: string, files: readonly FileOnDisk[], dirs = 0): Promise<void> {
+		const session = this.sessions.get(address);
+		if (!session || session.terminal.exitStatus !== undefined) {
+			return;
+		}
+		const machine = machineOf(address);
+		if (machine === null) {
+			this.log(`paste into ${address}: ${files.length} file(s) here, pasted as their paths`);
+			session.pty.paste(pastePaths(files.map((file) => file.path)));
+			session.terminal.show();
+			return;
+		}
+		const asked = fileQuestion(
+			files.map((file) => basename(file.path)),
+			files.reduce((sum, file) => sum + file.bytes, 0),
+			dirs,
+			machine,
+			`hc's files folder for ${address} on ${machine}`,
+			this.nameOf(address),
+		);
+		const choice = await vscode.window.showInformationMessage(asked.message, { modal: true }, asked.copy);
+		if (choice !== asked.copy) {
+			this.log(`paste into ${address}: not copied, nothing written`);
+			session.terminal.show();
+			return;
+		}
+		const paths: string[] = [];
+		for (const file of files) {
+			paths.push(await putBeside(this.executable(), address, file.path));
+		}
+		this.log(`paste into ${address}: ${paths.join(' ')}`);
+		session.pty.paste(pastePaths(paths));
 		session.terminal.show();
 	}
 

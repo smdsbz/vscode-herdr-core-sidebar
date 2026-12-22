@@ -101,6 +101,101 @@ export function question(sizes: readonly number[], machine: string, folder: stri
 	};
 }
 
+/** One file the shell clipboard names, with its size. */
+export interface FileOnDisk {
+	path: string;
+	bytes: number;
+}
+
+/** The pasted paths as the program receives them: space-separated; a path with whitespace is quoted whole. */
+export function pastePaths(paths: readonly string[]): string {
+	return paths.map((path) => (/\s/.test(path) ? `"${path}"` : path)).join(' ');
+}
+
+/** Whether a line is one local path, quoted or bare: a drive path or a UNC. A heuristic; the helper's own answer settles it. */
+function isPathLine(line: string): boolean {
+	return /^"([A-Za-z]:\\.+|\\\\.+)"$/.test(line) || /^([A-Za-z]:\\.+|\\\\.+)$/.test(line);
+}
+
+/** Whether the text is lines of local paths and nothing else — text worth asking the helper about. */
+export function pathLikeText(text: string): boolean {
+	const lines = text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== '');
+	return lines.length > 0 && lines.every(isPathLine);
+}
+
+/** Whether the clipboard's text names exactly the files of its drop list: the lines unquoted, the same paths in some order. */
+export function pathsMatchText(text: string, files: readonly FileOnDisk[]): boolean {
+	const lines = text.split(/\r?\n/).map((line) => line.trim().replace(/^"|"$/g, '')).filter((line) => line !== '');
+	if (lines.length === 0 || lines.length !== files.length) {
+		return false;
+	}
+	const wanted = new Set(files.map((file) => file.path.toLowerCase()));
+	return lines.every((line) => wanted.has(line.toLowerCase()));
+}
+
+export interface FileQuestion {
+	message: string;
+	copy: string;
+}
+
+/** What the person is asked before files are delivered: how many, which, the folders left behind, the machine, the folder and the terminal. */
+export function fileQuestion(names: readonly string[], totalBytes: number, dirs: number, machine: string, folder: string, terminal: string): FileQuestion {
+	const count = names.length;
+	const what = count === 1 ? '1 file' : `${count} files`;
+	const listed = count <= 2 ? names.join(', ') : `${names.slice(0, 2).join(', ')}, and ${count - 2} more`;
+	const folders = dirs > 0 ? `\n${dirs} folder${dirs === 1 ? ' is' : 's are'} not copied.` : '';
+	return {
+		message: `The clipboard holds ${what} (${listed}; ${formatSize(totalBytes)} in all).\nCopy ${count === 1 ? 'it' : 'them'} to ${machine}, into ${folder}, and paste ${count === 1 ? 'its' : 'their'} path${count === 1 ? '' : 's'} into ${terminal}?${folders}\nNothing is written unless you choose Copy.`,
+		copy: 'Copy',
+	};
+}
+
+/** What the helper of the notifier answers about the shell clipboard; null when it was not asked. */
+export interface ClipboardFilesAnswer {
+	files: readonly FileOnDisk[];
+	dirs: number;
+	error?: string;
+}
+
+/** What a relayed paste becomes: VS Code's own paste (with a warning to say when the helper failed), or the files flow. The image flow is decided before this one, on the view's answer. */
+export type PasteDecision =
+	| { kind: 'own'; warning?: string }
+	| { kind: 'files'; files: readonly FileOnDisk[]; dirs: number };
+
+/** The relayed paste's decision from the clipboard's text and the helper's answer: path-like text is checked against the drop list, plain text is never delivered, no files is never an error in itself. */
+export function pasteDecision(text: string, answer: ClipboardFilesAnswer | null): PasteDecision {
+	if (text && !pathLikeText(text)) {
+		return { kind: 'own' };
+	}
+	const files = answer?.files ?? [];
+	if (files.length > 0 && (!text || pathsMatchText(text, files))) {
+		return { kind: 'files', files, dirs: answer?.dirs ?? 0 };
+	}
+	if (answer?.error) {
+		return { kind: 'own', warning: `the clipboard helper could not read the files: ${answer.error}` };
+	}
+	return { kind: 'own' };
+}
+
+/** What a helper's answer is worth, whatever came back: the files that are files, the folders counted, the reason when the shape is not an answer. */
+export function normalizeFiles(value: unknown): ClipboardFilesAnswer {
+	const record = (typeof value === 'object' && value !== null ? value : {}) as { files?: unknown; dirs?: unknown; error?: unknown };
+	const files: FileOnDisk[] = [];
+	if (Array.isArray(record.files)) {
+		for (const entry of record.files) {
+			const file = (typeof entry === 'object' && entry !== null ? entry : {}) as { path?: unknown; bytes?: unknown };
+			if (typeof file.path === 'string' && typeof file.bytes === 'number') {
+				files.push({ path: file.path, bytes: file.bytes });
+			}
+		}
+	}
+	return {
+		files,
+		dirs: typeof record.dirs === 'number' ? record.dirs : 0,
+		error: typeof record.error === 'string' && record.error ? record.error : undefined,
+	};
+}
+
 /** Sends the file beside the terminal, on its machine, as `hc put` does; the path it landed at there. */
 export function putBeside(executable: string, address: string, file: string): Promise<string> {
 	return new Promise((resolvePromise, reject) => {
