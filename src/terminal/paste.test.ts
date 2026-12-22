@@ -81,7 +81,6 @@ test('the question names the image, the machine, the folder and the terminal, an
 	const one = question([1300000], 'build-box', '/home/me/.cache/herdr-core-sidebar', 'review (build-box/t5)');
 	assert.equal(one.message, 'The clipboard holds an image (1.2 MB).\nCopy it to build-box, into /home/me/.cache/herdr-core-sidebar, and paste its path into review (build-box/t5)?\nNothing is written unless you choose Copy.');
 	assert.equal(one.copy, 'Copy');
-	assert.equal(one.cancel, 'Cancel');
 	const two = question([1000000, 500000], 'build-box', 'x', 'y');
 	assert.match(two.message, /^The clipboard holds 2 images \(1\.4 MB\)\./);
 });

@@ -89,7 +89,6 @@ export function formatSize(bytes: number): string {
 export interface PasteQuestion {
 	message: string;
 	copy: string;
-	cancel: string;
 }
 
 /** What the person is asked before anything is written: the images, the machine, the folder and the terminal. */
@@ -99,7 +98,6 @@ export function question(sizes: readonly number[], machine: string, folder: stri
 	return {
 		message: `The clipboard holds ${what} (${formatSize(total)}).\nCopy it to ${machine}, into ${folder}, and paste its path into ${terminal}?\nNothing is written unless you choose Copy.`,
 		copy: 'Copy',
-		cancel: 'Cancel',
 	};
 }
 
