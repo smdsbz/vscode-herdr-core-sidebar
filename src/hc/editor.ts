@@ -264,6 +264,16 @@ export class LayoutEditor {
 		await this.writeWhere(machine);
 	}
 
+	/**
+	 * Turns hc's keep for this terminal: a kept one is brought back after a loss,
+	 * and taking keep from one that was lost and waits for recovery ends it. Where
+	 * the terminal sits decides the rest, as herdr-app's Keep and Park do: a move
+	 * into a tab keeps, a move out or a detach lets it go.
+	 */
+	async setKeep(address: string, keep: boolean): Promise<void> {
+		await this.watcher.call('terminal.keep', { terminal: address, keep });
+	}
+
 	/** Moves the tab within its space: in front of the named tab, or to the end when null. */
 	async reorderTab(place: { machine: string | null; spaceId: string }, tabId: string, beforeTabId: string | null): Promise<void> {
 		await this.update(place.machine, (doc) => {

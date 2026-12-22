@@ -17,6 +17,8 @@ export interface ItemView {
 base: Base;
 	/** Already open as a VS Code terminal. */
 	open: boolean;
+	/** hc's keep: brought back after a loss. The menu's wording and the tooltip carry it. */
+	kept: boolean;
 
 /** Live, so a drag can move it into a tab; a finished one stays where it is. */
 live: boolean;
@@ -134,6 +136,8 @@ export type FromWebviewMessage =
 	| { type: 'split'; place: Place; paneId: string; direction: 'right' | 'down' }
 	/** Ends the terminal; its pane leaves the layout when it has one. */
 	| { type: 'deleteTerminal'; address: string }
+	/** Turns hc's keep for the terminal. Taking keep from one that was lost and waits for recovery ends it. */
+	| { type: 'setKeep'; address: string; keep: boolean }
 	/** Runs hc's installer, offered when no hc was found. */
 	| { type: 'install' }
 	/** Adds a machine by the address ssh reaches it at; the sidebar asks for it. */

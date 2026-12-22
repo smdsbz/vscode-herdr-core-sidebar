@@ -938,6 +938,13 @@ suite('herdr-core sidebar', () => {
 			assert.equal(panesOf(tabs()[0]).includes(loose), false);
 		});
 
+		test('keep and unkeep go to hc and come back as the record\u2019s keep', async () => {
+			await actions.run({ type: 'setKeep', address: loose, keep: true });
+			await until(() => watcher.store.get(loose)?.keep === true, 'the keep on');
+			await actions.run({ type: 'setKeep', address: loose, keep: false });
+			await until(() => watcher.store.get(loose)?.keep === false, 'the keep off');
+		});
+
 		test('moves into a named tab beside its last pane, and swaps places with the pane next to it', async () => {
 			await actions.run({ type: 'moveToTab', address: loose, place: { machine: null, spaceId, tabId: String(tabs()[0].id) } });
 			const first = tabs()[0];

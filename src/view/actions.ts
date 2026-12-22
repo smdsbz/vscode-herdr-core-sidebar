@@ -91,6 +91,8 @@ export class SidebarActions {
 				return this.editor.moveToNewTab(message.address, message.machine, message.spaceId);
 			case 'moveOutOfTab':
 				return this.editor.moveOutOfTab(message.address);
+			case 'setKeep':
+				return this.editor.setKeep(message.address, message.keep);
 			case 'pickTabToMoveTo':
 				return this.pickTabFor(message.address);
 			case 'moveTab':

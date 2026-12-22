@@ -167,7 +167,7 @@ const item = (address: string): Described => describe(address, all.get(address),
 			}
 			const panes: PaneView[] = entry.panes.map((pane) =>
 				pane.address === null
-? { address: null, paneId: pane.id, ...pane.rect, label: pane.kind, sub: '', dot: 'none', base: 'terminal', live: false, tooltip: `a ${pane.kind} pane`, open: false }
+? { address: null, paneId: pane.id, ...pane.rect, label: pane.kind, sub: '', dot: 'none', base: 'terminal', live: false, kept: false, tooltip: `a ${pane.kind} pane`, open: false }
 					: { address: pane.address, paneId: pane.id, ...pane.rect, ...item(pane.address) },
 			);
 			// Only a split shows where its terminals sit: a tab with one pane on screen is lines, that terminal first.
@@ -310,7 +310,7 @@ function describe(address: string, t: Terminal | undefined, home: string, open: 
 		sub = label !== folder ? folder : agent !== label ? agent : '';
 		row = lineTitle(folder, text(t.name) || reportOf(t) || agent || address);
 	}
-return { label, sub, row, dot: statusDot(t, t ? seen(t) : null), base: baseOf(t, agents), live: t?.state === 'live', tooltip: tooltip(address, t), open };
+return { label, sub, row, dot: statusDot(t, t ? seen(t) : null), base: baseOf(t, agents), live: t?.state === 'live', kept: t?.keep === true, tooltip: tooltip(address, t), open };
 }
 
 /** "folder / name", as herdr-app's titles read "space / tab"; a name that repeats the folder stands alone. */
@@ -327,6 +327,9 @@ function tooltip(address: string, t: Terminal | undefined): string {
 		lines.push(t.name);
 	}
 	lines.push(t.state === 'live' ? statusWord(t) : `finished: ${statusWord(t)}`);
+	if (t.keep === true) {
+		lines.push('kept: hc brings it back after a loss');
+	}
 	const detail = [text(t.status?.kind), text(t.status?.msg)].filter(Boolean).join(' — ');
 	if (detail) {
 		lines.push(detail);

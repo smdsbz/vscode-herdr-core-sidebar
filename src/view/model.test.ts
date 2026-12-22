@@ -606,3 +606,25 @@ test('a line says whether its terminal is in the tab and whether it is live', ()
 		'a finished one stays where it is',
 	);
 });
+
+test('keep shows as kept on the pane and the line, and the tooltip says what it brings', () => {
+	const doc = {
+		spaces: [
+			{ id: 'spA', name: '', folder: PROJECT, tabs: [tab('tbA', '', 't40', 't41'), tab('tbB', '', 't42')] },
+		],
+	};
+	const extra = [
+		terminal('t40', { ...IN_PROJECT, labels: LOCAL_LABELS, keep: true }),
+		terminal('t41', { ...IN_PROJECT, labels: LOCAL_LABELS }),
+		terminal('t42', { ...IN_PROJECT, labels: { 'herdr.space': 'spA', 'herdr.tab': 'tbB', where: 'app / 2' }, keep: true }),
+		terminal('t43', { cwd: 'C:\\Users\\me', keep: true }),
+		terminal('t44', { ...IN_PROJECT, parent: 't40', keep: true }),
+	];
+	const shown = machines([PROJECT], new Map<string, unknown>([['', doc]]), {}, extra)[0];
+	const [first, second] = shown.spaces[0].tabs;
+	assert.deepEqual(first.panes.map((pane) => [pane.address, pane.kept]), [['t40', true], ['t41', false]], 'the pane carries its keep');
+	assert.deepEqual(second.rows.map((row) => [row.address, row.kept, row.tooltip.includes('kept: hc brings it back after a loss')]), [['t42', true, true]], 'the one line of a single-pane tab carries it, and the tooltip tells of it');
+	assert.deepEqual(first.rows.map((row) => [row.address, row.kept]), [['t44', true]], 'the helper under a kept starter carries it too');
+	assert.equal(shown.rows.find((row) => row.address === 't43')?.kept, true, 'the loose line carries it');
+	assert.equal(shown.rows.find((row) => row.address === 't9')?.kept, false, 'one without keep is not kept');
+});

@@ -480,7 +480,7 @@ function panePart(pane: PaneView, at: number): Part {
 		key: `${pane.paneId ?? at}:${pane.address === null ? 'other' : 'terminal'}`,
 		tag: pane.address === null ? 'div' : 'button',
 		className: 'pane',
-signature: JSON.stringify([pane.x, pane.y, pane.w, pane.h, pane.address, pane.paneId, pane.tooltip, pane.open, pane.live]),
+signature: JSON.stringify([pane.x, pane.y, pane.w, pane.h, pane.address, pane.paneId, pane.tooltip, pane.open, pane.live, pane.kept]),
 		set: (node) => {
 			node.style.left = pct(pane.x);
 			node.style.top = pct(pane.y);
@@ -494,6 +494,7 @@ signature: JSON.stringify([pane.x, pane.y, pane.w, pane.h, pane.address, pane.pa
 				node.dataset.pane = pane.paneId;
 			}
 			node.classList.toggle('open', pane.open);
+			node.classList.toggle('kept', pane.kept);
 			node.draggable = pane.live;
 		},
 		children: () => [
@@ -533,7 +534,7 @@ function rowPart(row: RowView): Part {
 		key: row.address,
 		tag: 'button',
 		className: 'row',
-signature: JSON.stringify([row.tooltip, row.open, row.paneId, row.live, row.inTab]),
+signature: JSON.stringify([row.tooltip, row.open, row.paneId, row.live, row.inTab, row.kept]),
 		set: (node) => {
 			node.title = row.tooltip;
 			node.dataset.address = row.address;
@@ -542,6 +543,7 @@ signature: JSON.stringify([row.tooltip, row.open, row.paneId, row.live, row.inTa
 			}
 			node.classList.toggle('open', row.open);
 			node.classList.toggle('in-tab', row.inTab);
+			node.classList.toggle('kept', row.kept);
 			node.draggable = row.live;
 		},
 children: () => [...(row.tree.length > 0 ? [treePart(row.tree)] : []), statusPart(row), textPart('title', 'title', row.row)],
@@ -874,7 +876,9 @@ list.addEventListener('contextmenu', (event) => {
 		const detach: Entry[] = target.classList.contains('open') ? [entry('Detach', 'close', { type: 'detach', address })] : [];
 		// A live terminal can be moved into a tab; one the tab holds — a pane of its own, or stacked behind one — can be taken out. A helper follows the terminal that started it, so it can only be moved.
 		const moves: Entry[] = target.draggable ? [entry('Move to Tab…', 'arrow-right', { type: 'pickTabToMoveTo', address }), ...((pane !== null || row?.classList.contains('in-tab') === true) ? [entry('Move out of Tab', 'arrow-left', { type: 'moveOutOfTab', address })] : [])] : [];
-		openMenu(event, [...splits, ...detach, ...moves, remove], target);
+		// hc's keep is a switch of the person's own, and only a live terminal in no tab carries it: one placed in a tab is kept already, as herdr-app keeps what it places, and Move out of Tab is its way out.
+		const keeps: Entry[] = target.draggable && pane === null && row?.classList.contains('in-tab') !== true ? [target.classList.contains('kept') ? entry('Unkeep Terminal', 'pin', { type: 'setKeep', address, keep: false }) : entry('Keep Terminal', 'pin', { type: 'setKeep', address, keep: true })] : [];
+		openMenu(event, [...splits, ...detach, ...moves, ...keeps, remove], target);
 		return;
 	}
 	// The row of a machine or of a space offers terminals to start: not common things, so they are not buttons.
