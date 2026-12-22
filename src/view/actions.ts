@@ -154,7 +154,7 @@ export class SidebarActions {
 		const detail = fresh
 			? `The hc there is too old to talk to. This hc (${this.machines.version}) is copied over ssh; its terminals keep running.`
 			: `hc is not installed there. This hc (${this.machines.version}) is copied over ssh, and started there.`;
-		const chosen = await vscode.window.showInformationMessage(question, { modal: true, detail }, fresh ? 'Update hc' : 'Install hc', 'Cancel');
+		const chosen = await vscode.window.showInformationMessage(question, { modal: true, detail }, fresh ? 'Update hc' : 'Install hc');
 		if (chosen !== 'Install hc' && chosen !== 'Update hc') {
 			return;
 		}

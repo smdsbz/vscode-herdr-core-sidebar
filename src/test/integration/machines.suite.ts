@@ -18,7 +18,6 @@ import { HcMachines } from '../../view/machines';
 import { Toasts, sleep, stopCore, until } from './harness';
 
 const INSTALL_HC = 'Install hc';
-const CANCEL = 'Cancel';
 const RUN_IN_A_TERMINAL = 'Run in a terminal';
 /** An address that stands for a machine of the person's, for the text the notifications show. */
 const TARGET = 'user@10.0.0.7';
@@ -197,7 +196,8 @@ suite('machines and a missing hc', () => {
 			stub.added.length = 0;
 			stub.installed.length = 0;
 			answer = TARGET;
-			toasts.answer = CANCEL;
+			// The modal carries its own Cancel: declining it is answering nothing.
+			toasts.answer = undefined;
 			const told = toasts.shown.length;
 			await actions.run({ type: 'addMachine' });
 			const modal = toasts.shown[told];
@@ -205,11 +205,10 @@ suite('machines and a missing hc', () => {
 			assert.equal(modal.message, `Install herdr-core on ${TARGET}?`);
 			const [options, ...buttons] = modal.buttons as unknown[];
 			assert.deepEqual(options, { modal: true, detail: 'hc is not installed there. This hc (0.1.23) is copied over ssh, and started there.' });
-			assert.deepEqual(buttons, [INSTALL_HC, CANCEL]);
+			assert.deepEqual(buttons, [INSTALL_HC]);
 			assert.deepEqual(stub.installed, [], 'nothing was installed');
 			assert.deepEqual(stub.added, [TARGET], 'the machine was not added again');
 			assert.deepEqual(made, [], 'no terminal was opened');
-			toasts.answer = undefined;
 		});
 
 		test('agreeing to the modal copies hc there by the same address, which adds the machine too', async () => {
