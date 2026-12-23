@@ -925,7 +925,7 @@ suite('herdr-core sidebar', () => {
 				reduceMotion: 'auto',
 				agents: [],
 				machines: [
-					{ machine: null, title: 'This computer', state: 'connected', why: null, related: true, spaces: [{ key: spaceId, spaceId, title: 'moves', related: true, tabs: tabs().map((tab, index) => ({ key: String(tab.id), spaceId, tabId: String(tab.id), title: tabName(tab, [], index), panes: [], rows: [] })) }], rows: [] },
+					{ machine: null, title: 'This computer', state: 'connected', why: null, related: true, spaces: [{ key: spaceId, spaceId, title: 'moves', related: true, tabs: tabs().map((tab, index) => ({ key: String(tab.id), spaceId, tabId: String(tab.id), title: tabName(tab, [], index), panes: [], rows: [] })), rows: [] }], rows: [] },
 				],
 			});
 			actions = new SidebarActions(editor, watcher.layoutDocs, shown, new HcInstaller(() => {}, () => {}), new HcMachines(watcher));
@@ -955,9 +955,10 @@ suite('herdr-core sidebar', () => {
 			const made = watcher.store.all().filter((t) => !before.includes(t.address));
 			assert.equal(made.length, 1, 'another terminal was made');
 			const fresh = made[0];
-			assert.equal(fresh.labels['herdr.space'], undefined);
+			assert.equal(fresh.labels['herdr.space'], spaceId, 'started from the space: the label says so, and herdr-app reads it');
 			assert.equal(fresh.labels['herdr.tab'], undefined);
 			assert.notEqual(fresh.keep, true, 'not kept: nothing brings it back once it is lost');
+			assert.notEqual(watcher.store.get(loose)?.labels['herdr.space'], spaceId, 'the one of the setup, without a space, stays bare');
 			assert.notEqual(watcher.store.get(loose)?.keep, true);
 			assert.equal(tabs().length, tabsBefore, 'no pane was made for it');
 			loose = fresh.address;
@@ -974,10 +975,10 @@ suite('herdr-core sidebar', () => {
 			await until(() => labelsOf(loose).where === `moves / ${tabs().length}`, 'told where it is');
 		});
 
-		test('moves out of the tab again: labels and keep go, then the pane, and the empty tab goes with it', async () => {
+		test('moves out of the tab again: the tab label and keep go, the space label stays, and the empty tab goes with it', async () => {
 			const tabsBefore = tabs().length;
 			await actions.run({ type: 'moveOutOfTab', address: loose });
-			assert.deepEqual([labelsOf(loose)['herdr.space'], labelsOf(loose)['herdr.tab'], labelsOf(loose).where], [undefined, undefined, undefined]);
+			assert.deepEqual([labelsOf(loose)['herdr.space'], labelsOf(loose)['herdr.tab'], labelsOf(loose).where], [spaceId, undefined, undefined], 'the space label stays: it is a line under its space again');
 			assert.equal(watcher.store.get(loose)?.keep, false);
 			assert.equal(tabs().length, tabsBefore - 1, 'the tab that held only it is gone');
 			assert.equal(panesOf(tabs()[0]).includes(loose), false);
@@ -1040,6 +1041,25 @@ suite('herdr-core sidebar', () => {
 			await actions.run({ type: 'pickTabToMoveTo', address: loose });
 			assert.deepEqual(asked.slice(-2), ['Move the terminal into which space?', 'Move the terminal into which tab of "moves"?']);
 			await until(() => labelsOf(loose)['herdr.tab'] === first, 'moved into the chosen tab');
+		});
+
+		test('a terminal started from the space hangs under it, and goes when the space goes', async () => {
+			const before = watcher.store.all().map((t) => t.address);
+			await actions.run({ type: 'newLooseTerminal', machine: null, spaceId });
+			const made = watcher.store.all().filter((t) => !before.includes(t.address));
+			assert.equal(made.length, 1, 'another terminal was made');
+			const home = made[0].address;
+			await until(() => labelsOf(home)['herdr.space'] === spaceId, 'the home label');
+			assert.equal(labelsOf(home)['herdr.tab'], undefined, 'no tab label yet: it is no tab’s pane, so herdr-app has not placed it');
+			assert.notEqual(watcher.store.get(home)?.keep, true);
+			assert.deepEqual(editor.looseTerminalsOf(null, spaceId).includes(home), true, 'the editor counts it for the delete question');
+			await actions.run({ type: 'moveToNewTab', address: home, machine: null, spaceId });
+			assert.deepEqual(editor.looseTerminalsOf(null, spaceId).includes(home), false, 'in a tab it is the tab’s to end, not the birth space’s');
+			await actions.run({ type: 'moveOutOfTab', address: home });
+			await until(() => labelsOf(home)['herdr.space'] === spaceId && !labelsOf(home)['herdr.tab'], 'out again: the space label stays, the tab label is gone');
+			assert.deepEqual(editor.looseTerminalsOf(null, spaceId).includes(home), true, 'loose again, it is the space’s to end');
+			await editor.deleteSpace({ machine: null, spaceId });
+			await until(() => watcher.store.get(home)?.state === 'finished', 'the space took its loose terminal with it');
 		});
 	});
 

@@ -117,12 +117,17 @@ export class LayoutEditor {
 		}
 	}
 
-	/** A terminal of no tab, started as `hc run` starts one: no labels and no `keep`, so nothing adopts it; both come when it moves into a tab. Says its address. */
-	async createLoose(options: { machine: string | null; folder: string }): Promise<string> {
+/**
+ * A terminal of no tab, started as `hc run` starts one: no `keep` and no pane of the layout yet, so it is a
+ * line of its machine. From a space's menu it also carries that space's `herdr.space` label — the one
+ * herdr-app reads — so the sidebar lists it under the space meanwhile, and where herdr-app runs it grows
+ * into a new tab at the end of that space. Says its address.
+ */
+async createLoose(options: { machine: string | null; folder: string; spaceId?: string | null }): Promise<string> {
 		const result = await this.watcher.call<{ address?: string }>('terminal.run', {
 			argv: [],
-			cwd: options.folder || null,
-			labels: { 'herdr.seen': '0' },
+cwd: options.folder || null,
+			labels: { 'herdr.seen': '0', ...(options.spaceId ? { [SPACE_LABEL]: options.spaceId } : {}) },
 			no_parent: true,
 			display: this.display(),
 			...onOf(options.machine),
@@ -250,13 +255,13 @@ export class LayoutEditor {
 	}
 
 	/**
-	 * Takes the terminal out of its tab: its labels and `keep` go first, so nothing adopts it back while
-	 * its pane is still in the document, then the pane leaves, its tab and space going when they are left
-	 * empty. It is a line under its machine again, sorted by when it was made.
-	 */
-	async moveOutOfTab(address: string): Promise<void> {
+ * Takes the terminal out of its tab: its tab label and `keep` go first, so nothing adopts it back while its
+ * pane is still in the document, then the pane leaves, its tab and space going when they are left empty.
+ * Its space label stays: the terminal is a line under that space again, sorted by when it was made.
+ */
+async moveOutOfTab(address: string): Promise<void> {
 		const machine = machineOf(address);
-		await this.watcher.call('terminal.label', { terminal: address, labels: { [SPACE_LABEL]: '', [TAB_LABEL]: '', [WHERE_LABEL]: '' } });
+		await this.watcher.call('terminal.label', { terminal: address, labels: { [TAB_LABEL]: '', [WHERE_LABEL]: '' } });
 		await this.watcher.call('terminal.keep', { terminal: address, keep: false });
 		await this.update(machine, (doc) => {
 			this.takeOutOf(doc, local(address, machine));
@@ -391,6 +396,11 @@ export class LayoutEditor {
 		});
 	}
 
+	/** The live terminals started under this space and in no tab now: the delete question counts them, the delete ends them with the space. One that moved into a tab carries its tab's label, wherever it was born. */
+	looseTerminalsOf(machine: string | null, spaceId: string): string[] {
+		return this.watcher.store.all().filter((t) => t.state === 'live' && machineOf(t.address) === machine && t.labels[SPACE_LABEL] === spaceId && !t.labels[TAB_LABEL]).map((t) => t.address);
+	}
+
 	async deleteSpace(place: Place): Promise<void> {
 		if (!place.spaceId) {
 			throw new Error('the layout gives this space no id');
@@ -399,7 +409,12 @@ export class LayoutEditor {
 		if (!space) {
 			throw new Error('the space is gone');
 		}
-		await this.kill(this.killTree(tabsOf(space).flatMap((tab) => terminalsOf(tab.root).map((address) => qualify(address, place.machine)))));
+await this.kill(
+	this.killTree([
+		...tabsOf(space).flatMap((tab) => terminalsOf(tab.root).map((address) => qualify(address, place.machine))),
+		...this.looseTerminalsOf(place.machine, place.spaceId),
+	]),
+);
 		await this.update(place.machine, (doc) => {
 			const current = findSpace(doc, place.spaceId as string);
 			if (current) {

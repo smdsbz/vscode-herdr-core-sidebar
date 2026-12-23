@@ -3,8 +3,8 @@ import { terminalsOf } from '../hc/document';
 import { layoutTab, type Rect, type TabLayout } from '../hc/layout';
 import { reportOf, spaceName, tabName, terminalName } from '../hc/names';
 import { folderName, isInside, type PathCase } from '../hc/paths';
-import { WHERE_LABEL, agentOf, currentFolder, isRecord, machineOf, seenTurn, statusDot, statusWord, type JsonRecord, type MachineInfo, type Terminal } from '../hc/types';
-import type { Guide, ItemView, MachineView, PaneView, SpaceView, TabView } from './protocol';
+import { SPACE_LABEL, WHERE_LABEL, agentOf, currentFolder, isRecord, machineOf, seenTurn, statusDot, statusWord, type JsonRecord, type MachineInfo, type Terminal } from '../hc/types';
+import type { Guide, ItemView, MachineView, PaneView, RowView, SpaceView, TabView } from './protocol';
 
 export interface ScopeFolder {
 	path: string;
@@ -193,19 +193,49 @@ const tab: TabView = {
 			group.terminals.push(...terminals);
 			bySpace.set(entry.space, group);
 		}
-		for (const [space, group] of bySpace) {
-			spaces.push({
-				key: `${machine ?? ''}\u0000${String(space.id ?? group.index)}`,
-				spaceId: idOf(space),
-				title: spaceName(space, group.terminals, input.home),
-				related: group.related,
-				tabs: group.tabs,
-			});
-		}
+const doc = input.layoutDocs.get(machine ?? '');
+const docSpaces: JsonRecord[] = isRecord(doc) && Array.isArray(doc.spaces) ? doc.spaces.filter(isRecord) : [];
 
-		const rest = live.filter((t) => machineOf(t.address) === machine && !placed.has(t.address));
-		// Nobody sorts these by hand: the newest first, whatever a drag did with where the terminals live.
-		const rows = [...rest].sort((a, b) => b.created_ms - a.created_ms).map((t) => ({ address: t.address, paneId: null, tree: [], inTab: false, ...item(t.address) }));
+const rest = live.filter((t) => machineOf(t.address) === machine && !placed.has(t.address));
+
+// A loose line can belong to a space: the one it was started under, by its `herdr.space` label — the one herdr-app reads too — while that space is still in the layout.
+const home = new Map<JsonRecord, Terminal[]>();
+const own = rest.filter((t) => {
+	const id = t.labels[SPACE_LABEL];
+	const space = id ? docSpaces.find((candidate) => idOf(candidate) === id) : undefined;
+	if (!space) {
+		return false;
+	}
+	const lines = home.get(space) ?? [];
+	lines.push(t);
+	home.set(space, lines);
+	return true;
+});
+const loose = (space: JsonRecord): RowView[] =>
+	(home.get(space) ?? []).sort((a, b) => b.created_ms - a.created_ms).map((t) => ({ address: t.address, paneId: null, tree: [], inTab: false, ...item(t.address) }));
+
+// The spaces in the layout's order; one whose tabs are all gone is still listed while a line of its own lives.
+for (const space of docSpaces) {
+	const group = bySpace.get(space);
+	const mine = home.get(space) ?? [];
+	if (!group && mine.length === 0) {
+		continue;
+	}
+	const folder = typeof space.folder === 'string' ? space.folder : '';
+	const terminals = group?.terminals ?? mine;
+	spaces.push({
+		key: `${machine ?? ''}\u0000${String(space.id ?? docSpaces.indexOf(space))}`,
+		spaceId: idOf(space),
+		title: spaceName(space, terminals, input.home),
+		// What had a tab or a line listed while a project was open: its space was made in the project, or a terminal of it is inside it.
+		related: !scoped || (machine === null && folder !== '' && isInside(paths, folder, input.caseMode)) || terminals.some(related),
+		tabs: group?.tabs ?? [],
+		rows: loose(space),
+	});
+}
+
+// Nobody sorts these by hand: the newest first, whatever a drag did with where the terminals live.
+const rows = [...rest.filter((t) => !own.includes(t))].sort((a, b) => b.created_ms - a.created_ms).map((t) => ({ address: t.address, paneId: null, tree: [], inTab: false, ...item(t.address) }));
 
 		views.push({
 			machine,

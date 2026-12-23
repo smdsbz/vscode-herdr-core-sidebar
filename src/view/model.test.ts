@@ -258,7 +258,8 @@ test('with a project open, a tab is shown when a stacked or hidden pane\u2019s t
 			],
 			`${how}: with its helper`,
 		);
-		assert.deepEqual(shown.rows.map((row) => row.address), ['t3', 't14', 't15', 't11', 't13', 't9'], `${how}: none of the tab\u2019s terminals is a line of its machine`);
+assert.deepEqual(shown.rows.map((row) => row.address), ['t3', 't15', 't11', 't13', 't9'], `${how}: none of the tab\u2019s terminals is a line of its machine; t14 belongs to spB by its label now`);
+assert.deepEqual(shown.spaces[0].rows.map((row) => row.address), ['t14'], `${how}: a terminal whose space remains takes it as its line`);
 	}
 });
 
@@ -272,7 +273,8 @@ test('a tab with no pane on screen is listed, its terminals as lines', () => {
 			['t10', null],
 		],
 	);
-	assert.deepEqual(hiddenRoot.rows.map((row) => row.address), ['t3', 't11', 't13', 't9']);
+assert.deepEqual(hiddenRoot.rows.map((row) => row.address), ['t11', 't13', 't9'], 't3 belongs to spA by its label now');
+assert.deepEqual(hiddenRoot.spaces[0].rows.map((row) => row.address), ['t3'], 'its space takes it as its line');
 	const hiddenStack = local({ type: 'stack', active: 'p-t2', children: [pane('t2', { hidden: true }), pane('t3', { hidden: true })] });
 	assert.deepEqual(
 		hiddenStack.spaces[0].tabs[0].rows.map((row) => [row.address, row.paneId, row.tree]),
@@ -593,6 +595,28 @@ test('the lines of a machine are its terminals in no tab, newest first', () => {
 		'nobody orders these by hand: the newest first; the fixture ones were made at once, so they keep the order they were listed in',
 	);
 });
+
+	test('a loose terminal started under a space hangs under that space, newest first, and not under the machine', () => {
+		const made = (id: string, later: number) => terminal(id, { ...IN_PROJECT, created_ms: 1796782081474 + later, labels: { 'herdr.space': 'spA' } });
+		const shown = machines([PROJECT], DOCS, {}, [made('t40', 10), made('t41', 20)]);
+		const space = spaces(shown, null).find((candidate) => candidate.spaceId === 'spA') as SpaceView;
+		assert.deepEqual(space.rows.map((row) => row.address), ['t41', 't40'], 'the newest first');
+		assert.deepEqual(shown[0].rows.filter((row) => ['t40', 't41'].includes(row.address)).map((row) => row.address), [], 'not lines of the machine too');
+	});
+
+	test('a loose line of a space that has left the layout is a line of the machine again', () => {
+		const shown = machines([PROJECT], DOCS, {}, [terminal('t40', { ...IN_PROJECT, labels: { 'herdr.space': 'spGone' } })]);
+		assert.deepEqual(shown[0].rows.map((row) => row.address).includes('t40'), true);
+	});
+
+	test('a space whose tabs are all gone is still listed while a loose line of its own lives', () => {
+		const docs = new Map<string, unknown>([['', { spaces: [{ id: 'spL', name: 'lone', folder: PROJECT, tabs: [] }] }]]);
+		const shown = machines([PROJECT], docs, {}, [terminal('t40', { ...IN_PROJECT, labels: { 'herdr.space': 'spL' }, name: 'lone' })]);
+		const space = spaces(shown, null).find((candidate) => candidate.spaceId === 'spL') as SpaceView;
+		assert.deepEqual(space.tabs, []);
+		assert.deepEqual(space.rows.map((row) => row.address), ['t40']);
+		assert.deepEqual(shown[0].rows.filter((row) => row.address === 't40').length, 0, 'not a line of the machine too');
+	});
 
 test('a line says whether its terminal is in the tab and whether it is live', () => {
 	const shown = machines([PROJECT]);

@@ -320,6 +320,8 @@ function spacePart(machine: MachineView, space: SpaceView): Part {
 				],
 			},
 			...(folded ? [] : [{ key: 'tabs', tag: 'div', className: 'tabs', children: () => space.tabs.map((tab) => tabPart(machine, space, tab)) }]),
+			...(folded ? [] : [{ key: 'tabs', tag: 'div', className: 'tabs', children: () => space.tabs.map((tab) => tabPart(machine, space, tab)) }]),
+			...(folded || space.rows.length === 0 ? [] : [rowsPart(space.rows)]),
 		],
 	};
 }

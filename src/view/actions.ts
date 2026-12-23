@@ -128,7 +128,6 @@ export class SidebarActions {
 		void vscode.window.showInformationMessage(`Added ${added.name}.`);
 	}
 
-
 	/** What went wrong adding a machine decides what is offered: to install, or the terminal that asks. */
 	private tellOfFailedAdd(address: string, error: unknown): void {
 		const said = error instanceof Error ? error.message : String(error);
@@ -209,7 +208,7 @@ export class SidebarActions {
 		await this.editor.createTab(place, name.trim());
 	}
 
-	/** A terminal of no tab: from a space’s menu it starts in the space’s folder; from a machine’s, where a space of that machine starts. */
+	/** A terminal of no tab: from a space’s menu it starts in the space’s folder and hangs under that space; from a machine’s, where a space of that machine starts. */
 	private async newLoose(machine: string | null, spaceId: string | null): Promise<void> {
 		let folder = '';
 		if (spaceId !== null) {
@@ -219,7 +218,7 @@ export class SidebarActions {
 		} else if (machine === null) {
 			folder = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || homedir();
 		}
-		await this.editor.createLoose({ machine, folder });
+		await this.editor.createLoose({ machine, folder, spaceId });
 	}
 
 	/** Asks for the space and then the tab, and moves the terminal into it: the way without a mouse. */
@@ -298,7 +297,7 @@ export class SidebarActions {
 			throw new Error('the space is gone');
 		}
 		const tabs = tabsOf(space);
-		const terminals = tabs.reduce((sum, tab) => sum + terminalsOf(tab.root).length, 0);
+		const terminals = tabs.reduce((sum, tab) => sum + terminalsOf(tab.root).length, 0) + (place.spaceId === null ? [] : this.editor.looseTerminalsOf(place.machine, place.spaceId)).length;
 		const agreed = await this.confirm(`Delete the space "${this.names(place).space}"?`, `Its ${counted(tabs.length, 'tab')} and ${ending(terminals, 'terminal')}.`);
 		if (agreed) {
 			await this.editor.deleteSpace(place);

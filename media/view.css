@@ -493,6 +493,29 @@ button.pane:focus-visible {
 	margin: 2px 0 0 2px;
 }
 
+/* A space's own loose lines sit at the tab's level: their mark starts where a tab's first icon does, and the space's guide line runs through them, one segment per line. */
+.space > .rows {
+	margin: 4px 0 0 18px;
+}
+
+.space > .rows .row {
+	position: relative;
+}
+
+.space > .rows .row::before {
+	content: '';
+	position: absolute;
+	left: -2px;
+	top: 0;
+	bottom: 0;
+	border-left: 1px solid var(--guide);
+	pointer-events: none;
+}
+
+.space > .rows > .row:first-child::before {
+	top: -4px;
+}
+
 /* The tree lines in front of a line under a tab: one cell per level, from the tab down. A level's line is at the centre of the first icon of the line above it, the tab's icon for the first. The line's own cell runs from there to that icon's right edge, 8 px for an icon of 16; then the gap, then its mark: so a line's mark sits 6 px right of where the icon above it ends, as the tab's title sits after its icon. A level's line passes by 22 px further in, where the centre of the next line's mark is. A stem is a level's line passing by; a branch or an end is the line coming down and turning into this line, at the height of its mark, the end being the last on its level. */
 .tree {
 	display: flex;

@@ -84,6 +84,8 @@ export interface SpaceView {
 	/** Whether the open project is in this space, so that the row starts expanded: the space was made in the project, or a terminal of one of its tabs is inside it. True while no project is open. */
 	related: boolean;
 	tabs: TabView[];
+	/** Its terminals that are in no tab but were started under this space, newest first. */
+	rows: RowView[];
 }
 
 export interface MachineView {
